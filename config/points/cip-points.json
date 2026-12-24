@@ -1,0 +1,206 @@
+{
+  "device_id": "CIP01",
+  "device_name": "CIP清洗站",
+  "params": {
+    "skid_length_m": 5.2,
+    "skid_width_m": 1.8,
+    "acid_tank_d_m": 0.84,
+    "alkali_tank_d_m": 0.84,
+    "hot_water_tank_d_m": 0.96,
+    "tank_height_m": 1.85,
+    "pump_count": 2,
+    "hx_plates": 16,
+    "supply_pipe_dn": 50
+  },
+  "component_count": 9,
+  "point_count": 19,
+  "components": [
+    {
+      "component_id": "AcidTank",
+      "object_name": "CIP01_AcidTank",
+      "iot_points": [
+        {
+          "id": "CIP01.LT01",
+          "name": "酸罐液位",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "CIP01.CT01",
+          "name": "酸液浓度",
+          "unit": "%",
+          "min": 0,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "component_id": "AlkaliTank",
+      "object_name": "CIP01_AlkaliTank",
+      "iot_points": [
+        {
+          "id": "CIP01.LT02",
+          "name": "碱罐液位",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "CIP01.CT02",
+          "name": "碱液浓度",
+          "unit": "%",
+          "min": 0,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "component_id": "HotWaterTank",
+      "object_name": "CIP01_HotWaterTank",
+      "iot_points": [
+        {
+          "id": "CIP01.LT03",
+          "name": "热水罐液位",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "CIP01.TT01",
+          "name": "热水温度",
+          "unit": "℃",
+          "min": 60,
+          "max": 90
+        }
+      ]
+    },
+    {
+      "component_id": "Instruments",
+      "object_name": "CIP01_Instruments",
+      "iot_points": [
+        {
+          "id": "CIP01.CDT01",
+          "name": "电导率",
+          "unit": "mS/cm",
+          "min": 0,
+          "max": 200
+        },
+        {
+          "id": "CIP01.TT03",
+          "name": "供液温度",
+          "unit": "℃",
+          "min": 20,
+          "max": 90
+        }
+      ]
+    },
+    {
+      "component_id": "Piping",
+      "object_name": "CIP01_Piping",
+      "iot_points": [
+        {
+          "id": "CIP01.FT01",
+          "name": "供液流量",
+          "unit": "m³/h",
+          "min": 0,
+          "max": 30
+        },
+        {
+          "id": "CIP01.PT02",
+          "name": "供液压力",
+          "unit": "MPa",
+          "min": 0,
+          "max": 0.6
+        }
+      ]
+    },
+    {
+      "component_id": "PlateHeatExchanger",
+      "object_name": "CIP01_PlateHeatExchanger",
+      "iot_points": [
+        {
+          "id": "CIP01.TT02",
+          "name": "换热器出口温度",
+          "unit": "℃",
+          "min": 20,
+          "max": 90
+        },
+        {
+          "id": "CIP01.PT01",
+          "name": "换热器压差",
+          "unit": "kPa",
+          "min": 0,
+          "max": 200
+        }
+      ]
+    },
+    {
+      "component_id": "PumpSet",
+      "object_name": "CIP01_PumpSet",
+      "iot_points": [
+        {
+          "id": "CIP01.PMP01",
+          "name": "1#供液泵运行",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CIP01.PMP02",
+          "name": "2#供液泵运行",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CIP01.IT01",
+          "name": "泵电机电流",
+          "unit": "A",
+          "min": 0,
+          "max": 22
+        }
+      ]
+    },
+    {
+      "component_id": "SkidFrame",
+      "object_name": "CIP01_SkidFrame",
+      "iot_points": [
+        {
+          "id": "CIP01.SKD01",
+          "name": "撬座振动",
+          "unit": "mm/s",
+          "min": 0,
+          "max": 7
+        }
+      ]
+    },
+    {
+      "component_id": "ValveGroup",
+      "object_name": "CIP01_ValveGroup",
+      "iot_points": [
+        {
+          "id": "CIP01.VLV01",
+          "name": "酸罐出口阀状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CIP01.VLV02",
+          "name": "碱罐出口阀状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CIP01.VLV03",
+          "name": "热水罐出口阀状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>点位绑定后台 · 酸奶工厂 3D 数字孪生</title><link rel="icon" href="data:,"><link rel="stylesheet" href="css/app.css">
+<style>
+:root{--primary:#1677ff;--primary-hover:#4096ff;--text:rgba(0,0,0,.88);--text2:rgba(0,0,0,.65);--text3:rgba(0,0,0,.45);--border:#d9d9d9;--border-light:#f0f0f0;--bg:#f5f5f5;--radius:6px}
+body{background:var(--bg);color:var(--text);font-size:14px}
+main{padding:16px 20px;max-width:1680px;margin:0 auto}
+.page-head{display:flex;align-items:baseline;gap:12px;margin:4px 0 14px}
+.page-head h2{font-size:20px;font-weight:600;margin:0}
+.page-head .sub{color:var(--text2);font-size:13px}
+.card{background:#fff;border:1px solid var(--border-light);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.03);padding:16px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar .spacer{flex:1}
+input[type=text],select{height:32px;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius);font-size:14px;background:#fff;color:var(--text);outline:none;transition:border-color .2s,box-shadow .2s}
+input[type=text]:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+#filter{width:280px}
+button{height:32px;padding:4px 15px;border:1px solid var(--border);background:#fff;border-radius:var(--radius);cursor:pointer;font-size:14px;color:var(--text);transition:all .2s}
+button:hover{color:var(--primary);border-color:var(--primary)}
+button.primary{background:var(--primary);border-color:var(--primary);color:#fff;box-shadow:0 2px 0 rgba(5,145,255,.1)}
+button.primary:hover{background:var(--primary-hover);color:#fff}
+button.danger:hover{color:#ff4d4f;border-color:#ff4d4f}
+#msg{color:var(--text2);font-size:13px}
+#msg.ok{color:#389e0d}
+.stats{display:flex;gap:24px;padding:10px 0 14px;border-bottom:1px solid var(--border-light);margin-bottom:12px}
+.stat .num{font-size:20px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat .lab{color:var(--text3);font-size:12px;margin-top:2px}
+.tip{font-size:13px;color:var(--text2);background:#e6f4ff;border:1px solid #91caff;border-radius:var(--radius);padding:8px 12px;margin-bottom:12px;line-height:1.6}
+.wrap{overflow:auto;max-height:calc(100vh - 330px);border:1px solid var(--border-light);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13px;min-width:1380px}
+th{background:#fafafa;color:var(--text);font-weight:600;text-align:left;padding:10px 8px;border-bottom:1px solid var(--border-light);position:sticky;top:0;z-index:2;white-space:nowrap}
+td{padding:5px 6px;border-bottom:1px solid var(--border-light);vertical-align:middle}
+tbody tr:hover td{background:#fafafa}
+td input,td select{width:100%;height:28px;border:1px solid transparent;border-radius:4px;font-size:13px;background:transparent;padding:2px 6px;color:var(--text);outline:none}
+td input:hover,td select:hover{border-color:var(--border)}
+td input:focus,td select:focus{border-color:var(--primary);background:#fff;box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+td.num input{text-align:right;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;padding:0 7px;font-size:12px;line-height:20px;border-radius:4px;border:1px solid}
+.tag.mqtt{color:#0958d9;background:#e6f4ff;border-color:#91caff}
+.tag.iotdb{color:#531dab;background:#f9f0ff;border-color:#d3adf7}
+.del{white-space:nowrap;height:26px;padding:0 8px;font-size:13px;color:#ff4d4f;border-color:transparent}
+.del:hover{border-color:#ffccc7;background:#fff2f0;color:#ff4d4f}
+.footer{color:var(--text3);font-size:12px;margin-top:10px}
+@media(max-width:900px){#filter{width:180px}.stats{gap:14px;flex-wrap:wrap}}
+</style></head><body>
+<header><h1>点位绑定后台</h1><a href="index.html">工厂总览</a><a href="workshop.html?id=filling">灌装车间</a><span class="spacer"></span>
+<span class="badge">双ID映射：业务设备ID ↔ 模型节点</span></header>
+<main>
+<div class="page-head"><h2>设备点位配置</h2><span class="sub">维护车间 / 设备 / 模型节点与 MQTT、IoTDB 点位的对应关系</span></div>
+<div class="card">
+<div class="stats">
+<div class="stat"><div class="num" id="statTotal">-</div><div class="lab">绑定总数</div></div>
+<div class="stat"><div class="num" id="statShown">-</div><div class="lab">当前显示</div></div>
+<div class="stat"><div class="num" id="statMqtt">-</div><div class="lab">MQTT</div></div>
+<div class="stat"><div class="num" id="statIotdb">-</div><div class="lab">IoTDB</div></div>
+<div class="stat"><div class="num" id="statDevices">-</div><div class="lab">设备数</div></div>
+</div>
+<div class="toolbar">
+<input type="text" id="filter" placeholder="搜索 设备 / 点位 / 名称 / topic">
+<select id="srcFilter"><option value="">全部数据源</option><option value="mqtt">MQTT</option><option value="iotdb">IoTDB</option></select>
+<span class="spacer"></span><span id="msg"></span>
+<button id="add">新增绑定</button>
+<button id="export">导出 JSON</button>
+<button id="importBtn">导入 JSON</button><input type="file" id="import" accept=".json" hidden>
+<button id="reset">恢复默认</button>
+<button class="primary" id="save">保存</button>
+</div>
+<div class="tip">保存后写入后端 SQLite 数据库（data/twin.db），关浏览器、换电脑都不丢，车间页 / 总览刷新即生效；后端不可用时自动回退 localStorage 并明示。导出 JSON 可备份或覆盖 config/bindings.json。MQTT topic 建议 ISA-95 层级：yogurt/factory/{车间}/{设备}/{点位}；PLC 一包多点时在「字段路径」填 data.temp 等路径截取。</div>
+<div class="wrap"><table><thead><tr>
+<th style="width:92px">车间</th><th style="width:92px">设备ID</th><th style="width:150px">模型节点</th><th style="width:150px">点位ID</th><th style="width:130px">名称</th><th style="width:64px">单位</th><th style="width:72px">下限</th><th style="width:72px">上限</th>
+<th style="width:96px">数据源</th><th style="width:220px">MQTT topic</th><th style="width:110px">字段路径</th><th style="width:100px">别名</th><th style="width:200px">IoTDB 路径</th><th style="width:110px">行为</th><th style="width:64px">操作</th></tr></thead>
+<tbody id="tbody"></tbody></table></div>
+<div class="footer">单元格可直接编辑，修改后点「保存」生效；未保存的修改刷新页面会丢失。</div>
+</div></main>
+<script src="js/admin.js"></script></body></html>

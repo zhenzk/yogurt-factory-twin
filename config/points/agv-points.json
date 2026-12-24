@@ -1,0 +1,187 @@
+{
+  "device_id": "AGV01",
+  "device_name": "AGV小车",
+  "params": {
+    "length_m": 1.2,
+    "width_m": 0.75,
+    "body_top_m": 0.48,
+    "drive_wheel_r_m": 0.16,
+    "caster_r_m": 0.07,
+    "lift_plate_z_m": 0.64,
+    "pallet_m": [
+      1.05,
+      0.85
+    ]
+  },
+  "component_count": 8,
+  "point_count": 17,
+  "components": [
+    {
+      "component_id": "Battery",
+      "object_name": "AGV01_Battery",
+      "iot_points": [
+        {
+          "id": "AGV01.SOC",
+          "name": "电池电量",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "AGV01.BATT_V",
+          "name": "电池电压",
+          "unit": "V",
+          "min": 0,
+          "max": 60
+        },
+        {
+          "id": "AGV01.CHARGING",
+          "name": "充电状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Beacon",
+      "object_name": "AGV01_Beacon",
+      "iot_points": [
+        {
+          "id": "AGV01.ALARM",
+          "name": "报警状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Body",
+      "object_name": "AGV01_Body",
+      "iot_points": [
+        {
+          "id": "AGV01.RUN",
+          "name": "运行状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "AGV01.SPEED",
+          "name": "行驶速度",
+          "unit": "m/s",
+          "min": 0,
+          "max": 1.5
+        },
+        {
+          "id": "AGV01.LOC",
+          "name": "定位状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "AGV01.ODO",
+          "name": "累计里程",
+          "unit": "km",
+          "min": 0,
+          "max": 99999
+        }
+      ]
+    },
+    {
+      "component_id": "CasterWheels",
+      "object_name": "AGV01_CasterWheels",
+      "iot_points": [
+        {
+          "id": "AGV01.CASTER_LOAD",
+          "name": "万向轮载荷",
+          "unit": "kg",
+          "min": 0,
+          "max": 500
+        }
+      ]
+    },
+    {
+      "component_id": "DriveWheels",
+      "object_name": "AGV01_DriveWheels",
+      "iot_points": [
+        {
+          "id": "AGV01.WHEEL_L",
+          "name": "左驱动轮转速",
+          "unit": "rpm",
+          "min": -300,
+          "max": 300
+        },
+        {
+          "id": "AGV01.WHEEL_R",
+          "name": "右驱动轮转速",
+          "unit": "rpm",
+          "min": -300,
+          "max": 300
+        }
+      ]
+    },
+    {
+      "component_id": "EStop",
+      "object_name": "AGV01_EStop",
+      "iot_points": [
+        {
+          "id": "AGV01.ESTOP",
+          "name": "急停状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Lidar",
+      "object_name": "AGV01_Lidar",
+      "iot_points": [
+        {
+          "id": "AGV01.LIDAR_F",
+          "name": "前激光雷达状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "AGV01.LIDAR_R",
+          "name": "后激光雷达状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "AGV01.OBSTACLE",
+          "name": "障碍物距离",
+          "unit": "m",
+          "min": 0,
+          "max": 10
+        }
+      ]
+    },
+    {
+      "component_id": "LiftPlate",
+      "object_name": "AGV01_LiftPlate",
+      "iot_points": [
+        {
+          "id": "AGV01.LIFT_H",
+          "name": "顶升高度",
+          "unit": "mm",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "id": "AGV01.LOAD",
+          "name": "载荷重量",
+          "unit": "kg",
+          "min": 0,
+          "max": 1000
+        }
+      ]
+    }
+  ]
+}

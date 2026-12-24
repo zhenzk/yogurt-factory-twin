@@ -1,0 +1,102 @@
+{
+  "device_id": "FER01",
+  "device_name": "发酵罐（样件）",
+  "params": {
+    "tank_radius": 1.1,
+    "tank_cyl_height": 2.4,
+    "head_depth": 0.35,
+    "leg_height": 0.9,
+    "jacket_radius_extra": 0.07,
+    "jacket_bottom_frac": 0.12,
+    "jacket_top_frac": 0.88,
+    "agitator_rpm": 36,
+    "level_frac": 0.65,
+    "segments": 64
+  },
+  "components": [
+    {
+      "component_id": "Agitator",
+      "object_name": "FER01_Agitator",
+      "iot_points": [
+        "FER01.M01_RUN 搅拌运行",
+        "FER01.M01_RPM 搅拌转速",
+        "FER01.M01_A 搅拌电流"
+      ]
+    },
+    {
+      "component_id": "InletValve",
+      "object_name": "FER01_InletValve",
+      "iot_points": [
+        "FER01.XV01 进料阀开度"
+      ]
+    },
+    {
+      "component_id": "Jacket",
+      "object_name": "FER01_Jacket",
+      "iot_points": [
+        "FER01.TT02 夹套温度",
+        "FER01.PT02 夹套压力"
+      ]
+    },
+    {
+      "component_id": "Ladder",
+      "object_name": "FER01_Ladder",
+      "iot_points": []
+    },
+    {
+      "component_id": "Legs",
+      "object_name": "FER01_Legs",
+      "iot_points": [
+        "FER01.WT01 罐重（称重示意）"
+      ]
+    },
+    {
+      "component_id": "LevelGauge",
+      "object_name": "FER01_LevelGauge",
+      "iot_points": [
+        "FER01.LT01 液位（就地）"
+      ]
+    },
+    {
+      "component_id": "Manhole",
+      "object_name": "FER01_Manhole",
+      "iot_points": [
+        "FER01.XS01 人孔开关"
+      ]
+    },
+    {
+      "component_id": "OutletValve",
+      "object_name": "FER01_OutletValve",
+      "iot_points": [
+        "FER01.XV02 出料阀开度"
+      ]
+    },
+    {
+      "component_id": "Platform",
+      "object_name": "FER01_Platform",
+      "iot_points": []
+    },
+    {
+      "component_id": "PressureGauge",
+      "object_name": "FER01_PressureGauge",
+      "iot_points": [
+        "FER01.PT01 罐内压力"
+      ]
+    },
+    {
+      "component_id": "TankBody",
+      "object_name": "FER01_TankBody",
+      "iot_points": [
+        "FER01.LT01 液位",
+        "FER01.TT01 罐内温度"
+      ]
+    },
+    {
+      "component_id": "TempProbe",
+      "object_name": "FER01_TempProbe",
+      "iot_points": [
+        "FER01.TT01 罐内温度（探头）"
+      ]
+    }
+  ]
+}

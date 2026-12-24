@@ -1,0 +1,24 @@
+{
+ "_comment": "数据源配置示例，不含真实凭据。mode: mock | mqtt | iotdb。改完刷新页面生效；真实源连不上自动回退 mock 并在页眉明示。",
+ "iotdb": {
+  "_comment": "IoTDB REST 查询（/rest/v2/query）。点位 id 映射到测点路径: {pathPrefix}.{deviceId}.{pointCode}，按 pollMs 轮询 last 查询。auth 现场填写（Basic base64），勿提交到公开仓库；浏览器直连需 IoTDB 侧开 CORS，生产建议经后端代理。",
+  "auth": "",
+  "baseUrl": "http://127.0.0.1:18080",
+  "pathPrefix": "root.yogurt.factory",
+  "pollMs": 5000,
+  "queryPath": "/rest/v2/query"
+ },
+ "mock": {
+  "intervalMs": 1000
+ },
+ "mode": "mqtt",
+ "mqtt": {
+  "_comment": "MQTT over WebSocket。topic 约定: {topicPrefix}/{deviceId}/{pointCode}，payload 为 JSON {\"value\": 4.2, \"ts\": 1730000000000} 或纯数字。username/password 现场填写，勿提交到公开仓库。",
+  "clientId": "twin-web-01",
+  "keepAliveSec": 30,
+  "password": "",
+  "topicPrefix": "yogurt/factory",
+  "url": "ws://127.0.0.1:18083/",
+  "username": ""
+ }
+}

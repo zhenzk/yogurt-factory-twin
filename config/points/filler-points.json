@@ -1,0 +1,206 @@
+{
+  "device_id": "FIL01",
+  "device_name": "杯装灌装机",
+  "params": {
+    "length_m": 4.6,
+    "width_m": 1.04,
+    "height_m": 2.8,
+    "filling_heads": 8,
+    "cup_diameter_mm": 75,
+    "cup_height_mm": 90,
+    "belt_top_m": 0.96,
+    "rated_speed_cups_per_hour": 36000
+  },
+  "component_count": 8,
+  "point_count": 20,
+  "components": [
+    {
+      "component_id": "Checkweigher",
+      "object_name": "FIL01_Checkweigher",
+      "iot_points": [
+        {
+          "id": "FIL01.QTY01",
+          "name": "检重合格率",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "FIL01.WGT01",
+          "name": "平均单杯重量",
+          "unit": "g",
+          "min": 0,
+          "max": 200
+        },
+        {
+          "id": "FIL01.CNT03",
+          "name": "剔除计数",
+          "unit": "杯",
+          "min": 0,
+          "max": 99999
+        }
+      ]
+    },
+    {
+      "component_id": "ConveyorSection",
+      "object_name": "FIL01_ConveyorSection",
+      "iot_points": [
+        {
+          "id": "FIL01.SPD02",
+          "name": "输送速度",
+          "unit": "m/min",
+          "min": 0,
+          "max": 40
+        },
+        {
+          "id": "FIL01.CNT02",
+          "name": "产量计数",
+          "unit": "杯",
+          "min": 0,
+          "max": 999999
+        }
+      ]
+    },
+    {
+      "component_id": "CupDropper",
+      "object_name": "FIL01_CupDropper",
+      "iot_points": [
+        {
+          "id": "FIL01.CNT01",
+          "name": "落杯计数",
+          "unit": "杯",
+          "min": 0,
+          "max": 999999
+        },
+        {
+          "id": "FIL01.LVL01",
+          "name": "杯仓余量",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "FIL01.ALM01",
+          "name": "缺杯报警",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "FillingHead",
+      "object_name": "FIL01_FillingHead",
+      "iot_points": [
+        {
+          "id": "FIL01.SPD01",
+          "name": "灌装速度",
+          "unit": "杯/h",
+          "min": 0,
+          "max": 45000
+        },
+        {
+          "id": "FIL01.LVL02",
+          "name": "料缸液位",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "FIL01.TMP01",
+          "name": "料温",
+          "unit": "℃",
+          "min": 0,
+          "max": 15
+        }
+      ]
+    },
+    {
+      "component_id": "Frame",
+      "object_name": "FIL01_Frame",
+      "iot_points": [
+        {
+          "id": "FIL01.RUN01",
+          "name": "运行状态",
+          "unit": "-",
+          "min": 0,
+          "max": 2
+        },
+        {
+          "id": "FIL01.CUR01",
+          "name": "主驱动电机电流",
+          "unit": "A",
+          "min": 0,
+          "max": 30
+        }
+      ]
+    },
+    {
+      "component_id": "GlassGuard",
+      "object_name": "FIL01_GlassGuard",
+      "iot_points": [
+        {
+          "id": "FIL01.STA01",
+          "name": "安全门状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "FIL01.STA02",
+          "name": "安全门锁状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "HMI",
+      "object_name": "FIL01_HMI",
+      "iot_points": [
+        {
+          "id": "FIL01.STA03",
+          "name": "运行模式",
+          "unit": "-",
+          "min": 0,
+          "max": 3
+        },
+        {
+          "id": "FIL01.ALM02",
+          "name": "报警等级",
+          "unit": "-",
+          "min": 0,
+          "max": 3
+        }
+      ]
+    },
+    {
+      "component_id": "Sealer",
+      "object_name": "FIL01_Sealer",
+      "iot_points": [
+        {
+          "id": "FIL01.TMP02",
+          "name": "封口温度",
+          "unit": "℃",
+          "min": 0,
+          "max": 220
+        },
+        {
+          "id": "FIL01.PRS01",
+          "name": "封口压力",
+          "unit": "kPa",
+          "min": 0,
+          "max": 800
+        },
+        {
+          "id": "FIL01.LVL03",
+          "name": "封口膜卷余量",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    }
+  ]
+}

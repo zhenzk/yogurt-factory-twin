@@ -1,0 +1,155 @@
+{
+  "device_id": "CON01",
+  "device_name": "皮带传送带",
+  "params": {
+    "length_m": 4.0,
+    "belt_width_m": 0.6,
+    "belt_top_m": 0.85,
+    "frame_width_m": 0.72,
+    "rated_speed_m_per_min": 25
+  },
+  "component_count": 7,
+  "point_count": 14,
+  "components": [
+    {
+      "component_id": "Belt",
+      "object_name": "CON01_Belt",
+      "iot_points": [
+        {
+          "id": "CON01.SPD01",
+          "name": "带速",
+          "unit": "m/min",
+          "min": 0,
+          "max": 40
+        },
+        {
+          "id": "CON01.STA01",
+          "name": "皮带跑偏量",
+          "unit": "mm",
+          "min": -50,
+          "max": 50
+        }
+      ]
+    },
+    {
+      "component_id": "DriveMotor",
+      "object_name": "CON01_DriveMotor",
+      "iot_points": [
+        {
+          "id": "CON01.CUR01",
+          "name": "电机电流",
+          "unit": "A",
+          "min": 0,
+          "max": 15
+        },
+        {
+          "id": "CON01.TMP03",
+          "name": "电机温度",
+          "unit": "℃",
+          "min": 0,
+          "max": 120
+        },
+        {
+          "id": "CON01.FRQ01",
+          "name": "变频器频率",
+          "unit": "Hz",
+          "min": 0,
+          "max": 50
+        }
+      ]
+    },
+    {
+      "component_id": "EStop",
+      "object_name": "CON01_EStop",
+      "iot_points": [
+        {
+          "id": "CON01.STA03",
+          "name": "拉绳开关状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CON01.STA04",
+          "name": "急停状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Frame",
+      "object_name": "CON01_Frame",
+      "iot_points": [
+        {
+          "id": "CON01.RUN01",
+          "name": "运行状态",
+          "unit": "-",
+          "min": 0,
+          "max": 2
+        },
+        {
+          "id": "CON01.VIB01",
+          "name": "机架振动",
+          "unit": "mm/s",
+          "min": 0,
+          "max": 10
+        }
+      ]
+    },
+    {
+      "component_id": "GuideRails",
+      "object_name": "CON01_GuideRails",
+      "iot_points": [
+        {
+          "id": "CON01.WID01",
+          "name": "护栏开档宽度",
+          "unit": "mm",
+          "min": 200,
+          "max": 560
+        }
+      ]
+    },
+    {
+      "component_id": "PhotoSensor",
+      "object_name": "CON01_PhotoSensor",
+      "iot_points": [
+        {
+          "id": "CON01.STA02",
+          "name": "堵料检测",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CON01.CNT01",
+          "name": "通过计数",
+          "unit": "箱",
+          "min": 0,
+          "max": 999999
+        }
+      ]
+    },
+    {
+      "component_id": "Rollers",
+      "object_name": "CON01_Rollers",
+      "iot_points": [
+        {
+          "id": "CON01.TMP01",
+          "name": "头滚筒轴承温度",
+          "unit": "℃",
+          "min": 0,
+          "max": 90
+        },
+        {
+          "id": "CON01.TMP02",
+          "name": "尾滚筒轴承温度",
+          "unit": "℃",
+          "min": 0,
+          "max": 90
+        }
+      ]
+    }
+  ]
+}

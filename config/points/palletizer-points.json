@@ -1,0 +1,210 @@
+{
+  "device_id": "PAL01",
+  "device_name": "码垛机器人",
+  "params": {
+    "reach_m": 2.5,
+    "shoulder": [
+      0,
+      0,
+      1.3
+    ],
+    "elbow": [
+      0.95,
+      0,
+      2.35
+    ],
+    "wrist": [
+      1.95,
+      0,
+      2.05
+    ],
+    "fence_h_m": 1.3,
+    "fence_rect_m": [
+      -1.75,
+      3.05,
+      -1.65,
+      1.85
+    ],
+    "pallet_m": [
+      1.2,
+      1.0
+    ],
+    "carton_m": [
+      0.62,
+      0.46,
+      0.38
+    ],
+    "suction_cups": 6
+  },
+  "component_count": 8,
+  "point_count": 17,
+  "components": [
+    {
+      "component_id": "Base",
+      "object_name": "PAL01_Base",
+      "iot_points": [
+        {
+          "id": "PAL01.J1",
+          "name": "J1轴角度",
+          "unit": "°",
+          "min": -170,
+          "max": 170
+        },
+        {
+          "id": "PAL01.SERVO_T",
+          "name": "伺服温度",
+          "unit": "℃",
+          "min": 0,
+          "max": 90
+        }
+      ]
+    },
+    {
+      "component_id": "ControlCabinet",
+      "object_name": "PAL01_ControlCabinet",
+      "iot_points": [
+        {
+          "id": "PAL01.RUN",
+          "name": "运行状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "PAL01.ALARM",
+          "name": "报警代码",
+          "unit": "",
+          "min": 0,
+          "max": 9999
+        },
+        {
+          "id": "PAL01.CYCLE",
+          "name": "单循环时间",
+          "unit": "s",
+          "min": 0,
+          "max": 120
+        }
+      ]
+    },
+    {
+      "component_id": "Gripper",
+      "object_name": "PAL01_Gripper",
+      "iot_points": [
+        {
+          "id": "PAL01.VAC",
+          "name": "真空度",
+          "unit": "kPa",
+          "min": -90,
+          "max": 0
+        },
+        {
+          "id": "PAL01.PICK_CNT",
+          "name": "抓放计数",
+          "unit": "次",
+          "min": 0,
+          "max": 999999
+        },
+        {
+          "id": "PAL01.BOX_PRESENT",
+          "name": "箱体到位",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "LowerArm",
+      "object_name": "PAL01_LowerArm",
+      "iot_points": [
+        {
+          "id": "PAL01.J2",
+          "name": "J2轴角度",
+          "unit": "°",
+          "min": -90,
+          "max": 120
+        }
+      ]
+    },
+    {
+      "component_id": "Pallet",
+      "object_name": "PAL01_Pallet",
+      "iot_points": [
+        {
+          "id": "PAL01.LAYER",
+          "name": "已码层数",
+          "unit": "层",
+          "min": 0,
+          "max": 12
+        },
+        {
+          "id": "PAL01.PALLET_CNT",
+          "name": "托盘计数",
+          "unit": "盘",
+          "min": 0,
+          "max": 99999
+        },
+        {
+          "id": "PAL01.STACK_H",
+          "name": "垛高",
+          "unit": "mm",
+          "min": 0,
+          "max": 2200
+        }
+      ]
+    },
+    {
+      "component_id": "SafetyFence",
+      "object_name": "PAL01_SafetyFence",
+      "iot_points": [
+        {
+          "id": "PAL01.DOOR_LOCK",
+          "name": "安全门联锁",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "PAL01.ESTOP",
+          "name": "急停状态",
+          "unit": "",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "UpperArm",
+      "object_name": "PAL01_UpperArm",
+      "iot_points": [
+        {
+          "id": "PAL01.J3",
+          "name": "J3轴角度",
+          "unit": "°",
+          "min": -120,
+          "max": 120
+        }
+      ]
+    },
+    {
+      "component_id": "Wrist",
+      "object_name": "PAL01_Wrist",
+      "iot_points": [
+        {
+          "id": "PAL01.J4",
+          "name": "J4轴角度",
+          "unit": "°",
+          "min": -180,
+          "max": 180
+        },
+        {
+          "id": "PAL01.J5",
+          "name": "J5轴角度",
+          "unit": "°",
+          "min": -120,
+          "max": 120
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+# 酸奶工厂 3D 数字孪生系统
+
+> 模拟演示项目：虚构工厂布局与模拟数据，非真实工厂实景，不含真实凭据。
+> Render 部署：登录 render.com → New → Blueprint → 选择本仓库 → Apply，打开分配的 onrender.com 地址。
+> GLB 模型在仓库中以 `assets/glb/*.glb.b64` 文本存放，`server.py` 自动解码返回。
+
+总览 → 车间多页系统，GLB/JS/HTML 分离，不再单文件内嵌。原版单文件未改动。
+
+## 启动
+```bash
+cd yogurt-factory-twin-system
+python3 server.py                 # 薄后端：静态文件 + SQLite 配置 API（零依赖，标准库）
+# 打开 http://127.0.0.1:8080/index.html ，点位后台 /admin.html
+python3 server.py --host 0.0.0.0 --port 8080   # 内网访问
+```
+不能双击 file:// 打开（fetch GLB/配置会被浏览器拦截），必须 http 服务。
+只想静态托管也可以 `python3 -m http.server 8080`，但那样没有数据库，
+后台配置只能存浏览器 localStorage（换电脑/清缓存会丢）。
+后端无鉴权，仅适合内网/单机；上公网前加反向代理鉴权。
+
+## 结构
+```
+index.html            工厂总览（点车间建筑/卡片进车间）
+workshop.html?id=     车间页 fermentation|filling|coldstore，点设备看点位，返回总览
+admin.html            点位绑定小后台（增删改、导入/导出 JSON）
+server.py             薄后端（零依赖）：静态托管 + /api/bindings、/api/datasource、/api/reset、/api/health
+data/twin.db          SQLite 数据库（首次启动自动建表并导入 config 种子，勿手动删；备份=拷贝此文件）
+css/app.css
+js/vendor/three.bundle.js   Three.js 库（本地，不依赖 CDN）
+js/workshops.js       车间/设备布局配置（加车间改这里）
+js/scene.js           场景层：原配方（脏色、曝光0.95、只抬不锈钢）、GLB 独立文件加载、拾取、长运行防卡
+js/points-registry.js 统一点位注册表（来源=绑定配置）
+js/data.js            数据层：mock / MQTT / IoTDB 三驱动，断连回退 mock 明示
+js/perf.js            小齿轮运行自检（FPS/资源/堆/降级）
+assets/glb/           7 类设备 GLB 独立文件
+config/datasource.json 数据源配置（示例，无真实凭据）
+config/bindings.json  点位绑定表（143 条，双ID映射）
+config/points/        各设备原始点位表（绑定表来源）
+tools/sim-publish.py  MQTT 模拟数据发布（明确模拟）
+```
+
+## 点位绑定（后台）
+双 ID 映射：业务设备 ID（FIL01）↔ 模型节点（FIL01_FillingHead）。
+每条绑定：车间/设备ID/模型节点/点位ID/名称/单位/上下限/数据源/MQTT topic/字段路径/别名/IoTDB 路径/行为（value 数值、status-color 状态色、alarm 告警）。
+后台保存写入后端 SQLite（`data/twin.db`），关浏览器、换电脑都不丢，车间页刷新生效；
+后端不可用时自动回退 localStorage 并在后台明示。导出 JSON 可备份，
+覆盖 `config/bindings.json` 后点「恢复默认」即以新文件重新导入数据库。
+
+## 数据源
+数据源配置存数据库（首次导入 `config/datasource.json`），API：`GET/PUT /api/datasource`；
+改 `mode`：
+- `mock`：模拟驱动，页眉标注「模拟数据」。
+- `mqtt`：MQTT over WebSocket（内置最小 MQTT 3.1.1 客户端，无需 mqtt.js）。topic 建议 ISA-95 层级 `yogurt/factory/{车间}/{设备}/{点位}`。
+- `iotdb`：REST `/rest/v2/query` 轮询 last，测点路径取绑定表 iotdbPath。浏览器直连需 IoTDB 开 CORS，生产建议后端代理；auth 现场填，勿提交公开仓库。
+真实源连不上/断连自动回退 mock 并在页眉明示，不冒充真实值。
+
+### PLC 多点位消息截取
+一条消息含多点位时按绑定表截取，支持：
+- 对象映射 `{"FIL01.QTY01":99.1,"CNT01":1234}`（键可用完整点位ID、点位代码或别名）
+- 数组 `[{"id":"QTY01","value":98.5,"ts":...}]`
+- 嵌套 `{"data":{...}}` / `{"data":[...]}`
+- 单点 `{"value":4.2}` 或纯数字（topic 精确到点位时）
+- 字段路径：绑定 field 填 `data.weight`、`$.data[0].v` 等简版 JSONPath，从整条消息截取
+- 别名：绑定 alias 填 PLC 原始名（如中文名），消息用别名也能匹配
+- 设备级 topic（如 `yogurt/factory/filling/FIL01`）发多点，自动匹配其下全部绑定
+- 异常字段（非数字/缺失/坏 JSON）跳过不崩；批量更新经注册表 250ms 合并刷新，不每条重绘
+
+### 模拟测试（已实测链路）
+```bash
+pip install amqtt paho-mqtt playwright   # 测试工具，非系统依赖
+# 本地 broker（TCP 18883 + WebSocket 18083），发布模拟数据：
+python3 tools/sim-publish.py 127.0.0.1 18883
+# datasource.json 改 mode=mqtt、url=ws://127.0.0.1:18083/ 后刷新车间页
+```
+模拟数据 payload 带 `"sim":true`，明确模拟，非真实工厂数据。IoTDB 本机未装（较重），查询适配用模拟 HTTP 验证。
+
+## 长运行防卡策略
+- 渲染帧率上限 30fps；页面不可见暂停渲染。
+- 同型号 GLB 克隆共享几何/材质；车间切换是页面跳转，pagehide 时显式 dispose 几何/材质/纹理/渲染器并清理定时器、监听器、数据连接。
+- 点位趋势环形缓冲每点限 120 条；MQTT 消息节流合并刷新（250ms）。
+- 小齿轮自检面板：FPS、运行时长、几何/纹理/程序计数、JS 堆、降级状态，可手动降级。
+- 持续低帧（<18fps 超 15s）自动降级：关阴影、像素比降到 1。
+- 未验：24h 真机 soak、真机 GPU 帧率/内存曲线。生产上线前需在目标大屏机器跑 24h 观察自检面板。
+
+## 生产可用判定边界
+骨架与链路已自测（见 TEST_REPORT.md），但真实工厂数据源（真实 broker/PLC/IoTDB 实例与账号）、真实工厂布局素材、Windows/大屏真机、24h soak 均未验，不能称完全生产验证。接真实源时：改 datasource.json + 后台核对绑定 topic/路径，先小范围一个车间联调再全厂。

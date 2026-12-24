@@ -1,0 +1,169 @@
+{
+  "device_id": "CLD01",
+  "device_name": "冷库单元",
+  "params": {
+    "width_m": 6.0,
+    "depth_m": 4.0,
+    "height_m": 3.5,
+    "panel_thickness_m": 0.12,
+    "door_opening_w_m": 2.8,
+    "door_opening_h_m": 3.0,
+    "door_open_ratio": 0.67,
+    "rack_bays": 3,
+    "evaporator_fans": 3,
+    "temp_range_c": [
+      2,
+      6
+    ]
+  },
+  "component_count": 8,
+  "point_count": 14,
+  "components": [
+    {
+      "component_id": "Evaporator",
+      "object_name": "CLD01_Evaporator",
+      "iot_points": [
+        {
+          "id": "CLD01.FAN01",
+          "name": "蒸发器风机运行",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CLD01.FAN02",
+          "name": "风机电流",
+          "unit": "A",
+          "min": 0,
+          "max": 6
+        },
+        {
+          "id": "CLD01.DEF01",
+          "name": "化霜状态(0停/1化霜)",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "CLD01.TT02",
+          "name": "蒸发温度",
+          "unit": "℃",
+          "min": -12,
+          "max": 0
+        }
+      ]
+    },
+    {
+      "component_id": "FloorDrain",
+      "object_name": "CLD01_FloorDrain",
+      "iot_points": [
+        {
+          "id": "CLD01.DRN01",
+          "name": "地漏排水状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Lighting",
+      "object_name": "CLD01_Lighting",
+      "iot_points": [
+        {
+          "id": "CLD01.LGT01",
+          "name": "库内照明状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "PvcCurtain",
+      "object_name": "CLD01_PvcCurtain",
+      "iot_points": [
+        {
+          "id": "CLD01.PVC01",
+          "name": "门帘完整状态",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "Racks",
+      "object_name": "CLD01_Racks",
+      "iot_points": [
+        {
+          "id": "CLD01.RCK01",
+          "name": "货位占用率",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        }
+      ]
+    },
+    {
+      "component_id": "SlidingDoor",
+      "object_name": "CLD01_SlidingDoor",
+      "iot_points": [
+        {
+          "id": "CLD01.DOR01",
+          "name": "滑升门开度",
+          "unit": "%",
+          "min": 0,
+          "max": 100
+        },
+        {
+          "id": "CLD01.DOR02",
+          "name": "门状态(0关/1开/2故障)",
+          "unit": "-",
+          "min": 0,
+          "max": 2
+        }
+      ]
+    },
+    {
+      "component_id": "TempProbe",
+      "object_name": "CLD01_TempProbe",
+      "iot_points": [
+        {
+          "id": "CLD01.TT03",
+          "name": "探头温度",
+          "unit": "℃",
+          "min": 2,
+          "max": 6
+        },
+        {
+          "id": "CLD01.ALM01",
+          "name": "超温报警",
+          "unit": "-",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    },
+    {
+      "component_id": "WallPanels",
+      "object_name": "CLD01_WallPanels",
+      "iot_points": [
+        {
+          "id": "CLD01.TT01",
+          "name": "库温",
+          "unit": "℃",
+          "min": 2,
+          "max": 6
+        },
+        {
+          "id": "CLD01.HT01",
+          "name": "库内湿度",
+          "unit": "%RH",
+          "min": 60,
+          "max": 95
+        }
+      ]
+    }
+  ]
+}

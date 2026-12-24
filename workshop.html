@@ -1,0 +1,19 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/app.css">
+<title>车间 · 酸奶工厂 3D 数字孪生</title></head><body>
+<header><h1 id="wsName">车间</h1><a href="index.html">← 返回工厂总览</a><span class="spacer"></span>
+<a href="admin.html">点位后台</a><span class="badge warn" id="dataBadge">数据连接中…</span></header>
+<div id="app">
+<div class="panel"><h2 id="wsTitle">车间</h2><div class="sub" id="wsDesc"></div>
+<div id="status">加载设备中…</div></div>
+<div id="devicePanel"><div class="head"><h3 id="devName">设备</h3><button id="devClose">关闭</button></div>
+<div id="pointList"></div></div>
+<div class="hint">拖动旋转 · 滚轮缩放 · 点击设备看点位</div></div>
+<script src="js/vendor/three.bundle.js"></script>
+<script src="js/workshops.js"></script>
+<script src="js/points-registry.js"></script>
+<script src="js/data.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/perf.js"></script>
+<script src="js/workshop.js"></script></body></html>
