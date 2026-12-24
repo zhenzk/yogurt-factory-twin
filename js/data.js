@@ -5,6 +5,14 @@ window.DataLayer = (function(){
   let timer=null, ws=null, stopped=false;
   function mockTick(registry){
     for (const p of registry.allPoints()){
+      // 状态/报警类点位单独模拟：以运行为主、偶发待机/停机，报警默认 0，避免每秒乱跳
+      if(p.behavior==='status'||/(RUN|M01_RUN|FAN01)/.test(p.pointId)){
+        if(p.value==null||Math.random()<0.02){
+          const r=Math.random(); p.value=r<0.82?1:r<0.93?2:0;
+        }
+        registry.setValue(p.id,p.value,'mock'); continue;
+      }
+      if(/(ALARM|ESTOP)/.test(p.pointId)){ registry.setValue(p.id,0,'mock'); continue; }
       const lo = p.min==null?0:p.min, hi = p.max==null?100:p.max;
       if (p.value==null) p.value = lo + (hi-lo)*(0.35+Math.random()*0.3);
       else p.value += (Math.random()-0.5)*(hi-lo)*0.02;

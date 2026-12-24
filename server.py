@@ -156,8 +156,8 @@ def validate_binding(row, conn, exclude_id=None, original_point_id=None):
             raise ValueError(f"{label}不能为空")
     if row.get("sourceType") not in ("mqtt", "iotdb"):
         raise ValueError("数据源必须是 mqtt 或 iotdb")
-    if row.get("behavior") not in ("value", "status-color", "alarm"):
-        raise ValueError("行为必须是 value/status-color/alarm")
+    if row.get("behavior") not in ("value", "status-color", "alarm", "status"):
+        raise ValueError("行为必须是 value/status-color/alarm/status")
     if row["sourceType"] == "mqtt" and not str(row.get("topic") or "").strip():
         raise ValueError("MQTT 数据源必须填 topic")
     if row["sourceType"] == "iotdb" and not str(row.get("iotdbPath") or "").strip():

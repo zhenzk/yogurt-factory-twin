@@ -36,7 +36,32 @@ window.PointRegistry = (function(){
         notify(p); return true;} }
     return false;
   }
-  return {loadWorkshop,loadBindings,setValue,
+  // 设备状态模型：运行/待机/报警/停机/维护。
+  // 优先行为=status 的状态点（后台可配置，值 0停机 1运行 2待机 3报警 4维护）；
+  // 未配置时按 RUN 运行点推导；报警点越限/急停/报警状态=1 强制报警；手动模拟覆盖优先。
+  const STATES={running:{label:'运行',color:'#52c41a'},standby:{label:'待机',color:'#faad14'},
+    alarm:{label:'报警',color:'#ff4d4f'},stopped:{label:'停机',color:'#8c8c8c'},
+    maintenance:{label:'维护',color:'#1677ff'}};
+  const overrides=new Map();
+  function deviceState(devId){
+    if(overrides.has(devId))return overrides.get(devId);
+    const dev=devices.get(devId); if(!dev)return 'stopped';
+    const pts=[...dev.points.values()];
+    const alarmHit=pts.some(p=>p.value!=null&&(
+      (/(ALARM|ESTOP)/.test(p.pointId)&&Number(p.value)>0&&p.pointId!=='PAL01.ALARM')||
+      (p.behavior==='alarm'&&p.min!=null&&p.max!=null&&(p.value<p.min||p.value>p.max))));
+    if(alarmHit)return 'alarm';
+    const sp=pts.find(p=>p.behavior==='status')||pts.find(p=>/(^|\.)(RUN|M01_RUN|FAN01)/.test(p.pointId));
+    if(!sp||sp.value==null)return 'standby';
+    return {0:'stopped',1:'running',2:'standby',3:'alarm',4:'maintenance'}[Math.round(Number(sp.value))]||'standby';
+  }
+  function workshopSummary(wsId){
+    const out={running:0,standby:0,alarm:0,stopped:0,maintenance:0};
+    for(const d of devices.values())if(d.workshopId===wsId)out[deviceState(d.id)]++;
+    return out;
+  }
+  return {loadWorkshop,loadBindings,setValue,STATES,deviceState,workshopSummary,
+    setStateOverride:(id,st)=>{st?overrides.set(id,st):overrides.delete(id);},
     getDevice:id=>devices.get(id),
     allDevices:()=>[...devices.values()],
     allPoints:()=>[...devices.values()].flatMap(d=>[...d.points.values()]),

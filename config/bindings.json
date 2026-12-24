@@ -15,7 +15,7 @@
    "topic": "yogurt/factory/fermentation/FER01/M01_RUN",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.FER01.M01_RUN",
-   "behavior": "value",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -253,7 +253,7 @@
    "topic": "yogurt/factory/fermentation/FER02/M01_RUN",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.FER02.M01_RUN",
-   "behavior": "value",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -491,7 +491,7 @@
    "topic": "yogurt/factory/fermentation/FER03/M01_RUN",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.FER03.M01_RUN",
-   "behavior": "value",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -1239,7 +1239,7 @@
    "topic": "yogurt/factory/filling/FIL01/RUN01",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.FIL01.RUN01",
-   "behavior": "alarm",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -1511,7 +1511,7 @@
    "topic": "yogurt/factory/filling/CON01/RUN01",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.CON01.RUN01",
-   "behavior": "alarm",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -1664,7 +1664,7 @@
    "topic": "yogurt/factory/filling/PAL01/RUN",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.PAL01.RUN",
-   "behavior": "alarm",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -1919,7 +1919,7 @@
    "topic": "yogurt/factory/coldstore/CLD01/FAN01",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.CLD01.FAN01",
-   "behavior": "value",
+   "behavior": "status",
    "alias": ""
   },
   {
@@ -2225,7 +2225,7 @@
    "topic": "yogurt/factory/coldstore/AGV01/RUN",
    "field": "value",
    "iotdbPath": "root.yogurt.factory.AGV01.RUN",
-   "behavior": "alarm",
+   "behavior": "status",
    "alias": ""
   },
   {

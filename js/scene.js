@@ -10,8 +10,8 @@ window.TwinScene = (function(){
     renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
     renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=0.95;
     container.appendChild(renderer.domElement);
-    const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9fb4c0);
-    scene.fog=new THREE.Fog(0x9fb4c0,90,240);
+    const scene=new THREE.Scene(); scene.background=new THREE.Color(opts.outdoor?0xaebfca:0x9fb4c0);
+    scene.fog=new THREE.Fog(opts.outdoor?0xaebfca:0x9fb4c0,opts.outdoor?140:90,opts.outdoor?320:240);
     const camera=new THREE.PerspectiveCamera(42,container.clientWidth/container.clientHeight,0.1,500);
     camera.position.set(...(opts.camera||[19,15,27]));
     const controls=new THREE.OrbitControls(camera,renderer.domElement);
@@ -41,15 +41,17 @@ window.TwinScene = (function(){
       g.fillStyle='rgba(70,80,88,0.5)';g.fillRect(0,h-26,w,26);});
     wallTex.repeat.set(12,1.4);
     const wallMat=new THREE.MeshStandardMaterial({map:wallTex,roughness:0.85,metalness:0.1,envMapIntensity:0.4});
+    if(!opts.outdoor){ // 总览是室外厂区，不加车间内墙
     const back=new THREE.Mesh(new THREE.PlaneGeometry(W,11),wallMat);
     back.position.set(0,5.5,-D/2+2); back.receiveShadow=true; scene.add(back);
     const left=new THREE.Mesh(new THREE.PlaneGeometry(D,11),wallMat);
-    left.rotation.y=Math.PI/2; left.position.set(-W/2+2,5.5,0); left.receiveShadow=true; scene.add(left);
+    left.rotation.y=Math.PI/2; left.position.set(-W/2+2,5.5,0); left.receiveShadow=true; scene.add(left); }
     const onResize=()=>{camera.aspect=container.clientWidth/container.clientHeight;
       camera.updateProjectionMatrix(); renderer.setSize(container.clientWidth,container.clientHeight);};
     addEventListener('resize',onResize);
     // 长运行防卡：帧率上限 30、页面不可见暂停、持续低帧自动降级、离页释放
-    const ctx={renderer,scene,camera,controls,fpsCap:30,fps:null,degraded:false};
+    const ctx={renderer,scene,camera,controls,fpsCap:30,fps:null,degraded:false,frameCbs:[]};
+    ctx.onFrame=fn=>ctx.frameCbs.push(fn);
     let raf=0,last=0,frames=0,fpsT=performance.now(),lowSince=0;
     ctx.degrade=function(why){
       if(ctx.degraded)return; ctx.degraded=true;
@@ -62,7 +64,7 @@ window.TwinScene = (function(){
       raf=requestAnimationFrame(loop);
       if(document.hidden)return;               // 不可见暂停渲染
       if(t-last<1000/ctx.fpsCap)return;          // 帧率上限
-      last=t; controls.update(); renderer.render(scene,camera);
+      last=t; controls.update(); ctx.frameCbs.forEach(fn=>{try{fn(t/1000)}catch(e){}}); renderer.render(scene,camera);
       frames++;
       if(t-fpsT>=1000){ ctx.fps=frames; frames=0; fpsT=t;
         if(ctx.fps<18){ if(!lowSince)lowSince=t;

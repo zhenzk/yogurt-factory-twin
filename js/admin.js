@@ -63,7 +63,7 @@
       const cell=f=>{
         const bad=errs[f]?' class="invalid" title="'+esc(errs[f])+'"':' title="'+esc(r[f]??'')+'"';
         if(f==='sourceType')return `<select data-k="${r._key}" data-f="${f}"><option ${r[f]==='mqtt'?'selected':''}>mqtt</option><option ${r[f]==='iotdb'?'selected':''}>iotdb</option></select>`;
-        if(f==='behavior')return `<select data-k="${r._key}" data-f="${f}">${['value','status-color','alarm'].map(v=>`<option ${r[f]===v?'selected':''}>${v}</option>`).join('')}</select>`;
+        if(f==='behavior')return `<select data-k="${r._key}" data-f="${f}">${['value','status-color','alarm','status'].map(v=>`<option ${r[f]===v?'selected':''}>${v}</option>`).join('')}</select>`;
         return `<input data-k="${r._key}" data-f="${f}"${bad} value="${esc(r[f]??'')}" placeholder="${REQUIRED[f]?'必填':''}">`;
       };
       const tag=r._isNew?'<span class="tag dirty">新增未保存</span>'

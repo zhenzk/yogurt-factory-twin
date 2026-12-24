@@ -108,7 +108,7 @@ button.danger-solid:hover:not(:disabled){background:#ff7875;border-color:#ff7875
 <span class="spacer"></span>
 <button class="primary" id="saveDirty" disabled>保存全部未保存</button>
 </div>
-<div class="tip">每行改完点行内「保存」即写入 SQLite（关浏览器、换电脑不丢，车间页刷新生效）；黄色行是未保存修改，可「取消」还原。禁用点位不进车间页、不参与数据绑定，适合设备检修/点位停用时临时关停，不必删除。导出备份可留档；从备份恢复会整表覆盖，恢复前会再次确认。PLC 一包多点时在「字段路径」填 data.temp 等路径截取。</div>
+<div class="tip">每行改完点行内「保存」即写入 SQLite（关浏览器、换电脑不丢，车间页刷新生效）；黄色行是未保存修改，可「取消」还原。禁用点位不进车间页、不参与数据绑定，适合设备检修/点位停用时临时关停，不必删除。导出备份可留档；从备份恢复会整表覆盖，恢复前会再次确认。PLC 一包多点时在「字段路径」填 data.temp 等路径截取。设备状态：把某点位「行为」设为 status 即为该设备状态点，值约定 0停机 1运行 2待机 3报警 4维护，驱动车间动画与总览状态汇总；未配置时按 RUN 运行点自动推导。</div>
 <div class="wrap"><table><thead><tr>
 <th style="width:36px"><input type="checkbox" class="row-check" id="checkAll" title="全选本页"></th>
 <th style="width:86px">状态</th><th style="width:56px">启用</th>

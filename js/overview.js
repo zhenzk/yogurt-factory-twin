@@ -1,35 +1,247 @@
-// 工厂总览：车间建筑块（程序化）+ 点击进入车间页；卡片 KPI 读点位注册表。
+// 工厂总览：按酸奶工厂工艺流向排布的模拟厂区（非真实厂区布局）。
+// 原料接收/奶仓 → 发酵 → 灌装 → 成品冷库 → 装卸发货；CIP/动力站就近供发酵灌装，
+// 环厂道路、围墙大门、停车与绿化按真实厂区习惯。点击车间建筑或卡片进入车间页。
 (async function(){
   const badge=document.getElementById('dataBadge'), status=document.getElementById('status');
-  const ctx=TwinScene.create(document.getElementById('app'),{camera:[36,27,44],target:[2,0,0],width:84,depth:52});
-  const spots=[[-22,-8],[0,-8],[22,-8]];
-  WORKSHOPS.forEach((ws,i)=>{
-    const [x,z]=spots[i];
-    TwinScene.band(ctx.scene,x,z+4,20,20,ws.color);
-    const hall=new THREE.Mesh(new THREE.BoxGeometry(17,6.5,13),
-      new THREE.MeshStandardMaterial({color:0x8d9aa2,roughness:0.8,metalness:0.15,envMapIntensity:0.4}));
-    hall.position.set(x,3.25,z); hall.castShadow=true; hall.receiveShadow=true;
-    hall.userData.workshopId=ws.id; ctx.scene.add(hall);
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(17.6,0.5,13.6),
-      new THREE.MeshStandardMaterial({color:0x5d6d79,roughness:0.7,metalness:0.3,envMapIntensity:0.45}));
-    roof.position.set(x,6.75,z); roof.castShadow=true; roof.userData.workshopId=ws.id; ctx.scene.add(roof);
-    // 厂房细节：卷帘门、窗带、屋脊、屋顶风机，避免素盒子玩具感
-    const detail=(geo,color,px,py,pz,rough=0.8,metal=0.2)=>{
-      const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,envMapIntensity:0.4}));
-      m.position.set(px,py,pz); m.castShadow=true; m.receiveShadow=true;
-      m.userData.workshopId=ws.id; ctx.scene.add(m); return m; };
-    detail(new THREE.BoxGeometry(4.6,3.6,0.18),0x6e7c86,x-3,1.8,z+6.6);            // 卷帘门
-    for(let k=0;k<5;k++)detail(new THREE.BoxGeometry(4.6,0.08,0.05),0x59666f,x-3,0.5+k*0.7,z+6.72);
-    detail(new THREE.BoxGeometry(6.5,1.1,0.15),0x33424e,x+3.6,4.6,z+6.6,0.35,0.4); // 窗带
-    detail(new THREE.BoxGeometry(17.6,0.35,1.2),0x4d5b66,x,7.15,z);                 // 屋脊
-    [-5.5,0,5.5].forEach(dx=>{                                                      // 屋顶风机
-      detail(new THREE.CylinderGeometry(0.55,0.65,0.8,14),0x7c8a93,x+dx,7.4,z-2.5,0.55,0.5); });
-    detail(new THREE.BoxGeometry(17.2,0.5,13.2),0x707d86,x,0.25,z);                  // 勒脚
-    TwinScene.label(ctx.scene,ws.name,x,8.8,z,5.4);
+  const ctx=TwinScene.create(document.getElementById('app'),
+    {camera:[50,42,62],target:[-2,0,-3],width:108,depth:70,outdoor:true});
+  const S=ctx.scene;
+  // ---- 共享材质（原配方脏色低饱和）----
+  const MAT={};
+  function mat(color,rough=0.85,metal=0.15){
+    const k=color+'/'+rough+'/'+metal;
+    if(!MAT[k])MAT[k]=new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal,envMapIntensity:0.4});
+    return MAT[k];
+  }
+  const wallTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+    g.fillStyle='#a7b0b4';g.fillRect(0,0,256,256);
+    for(let x=0;x<256;x+=21){g.fillStyle='rgba(88,100,108,0.4)';g.fillRect(x,0,2,256);
+      g.fillStyle='rgba(255,255,255,0.14)';g.fillRect(x+3,0,4,256);}
+    for(let i=0;i<2600;i++){g.fillStyle=`rgba(70,80,86,${Math.random()*0.09})`;
+      g.fillRect(Math.random()*256,Math.random()*256,2,2);}
+    const gr=g.createLinearGradient(0,200,0,256);gr.addColorStop(0,'rgba(70,78,84,0)');gr.addColorStop(1,'rgba(70,78,84,0.45)');
+    g.fillStyle=gr;g.fillRect(0,200,256,56);
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;return t;})();
+  function wallMat(repX){const t=wallTex.clone();t.needsUpdate=true;t.repeat.set(repX,1);
+    return new THREE.MeshStandardMaterial({map:t,roughness:0.82,metalness:0.18,envMapIntensity:0.4});}
+  function box(w,h,d,color,x,y,z,opts={}){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),opts.material||mat(color,opts.rough,opts.metal));
+    m.position.set(x,y,z); if(opts.ry)m.rotation.y=opts.ry; if(opts.rx)m.rotation.x=opts.rx; if(opts.rz)m.rotation.z=opts.rz;
+    m.castShadow=opts.cast!==false; m.receiveShadow=true;
+    if(opts.ws)m.userData.workshopId=opts.ws;
+    S.add(m); return m;
+  }
+  function cyl(rt,rb,h,color,x,y,z,opts={}){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,opts.seg||20),opts.material||mat(color,opts.rough,opts.metal));
+    m.position.set(x,y,z); if(opts.rz)m.rotation.z=opts.rz; if(opts.rx)m.rotation.x=opts.rx;
+    m.castShadow=true; m.receiveShadow=true; if(opts.ws)m.userData.workshopId=opts.ws; S.add(m); return m;
+  }
+  function band(x,z,w,d,color,y=0.02){const m=TwinScene.band(S,x,z,w,d,color);m.position.y=y;return m;}
+  function sign(text,x,y,z,w=7,bg='#2e4a5a'){
+    const c=document.createElement('canvas');c.width=512;c.height=80;const g=c.getContext('2d');
+    g.fillStyle=bg;g.fillRect(0,0,512,80);g.fillStyle='#e8eef2';g.font='600 40px sans-serif';
+    g.textAlign='center';g.fillText(text,256,54);
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w*80/512),
+      new THREE.MeshStandardMaterial({map:t,roughness:0.6,metalness:0.1}));
+    m.position.set(x,y,z);S.add(m);return m;
+  }
+
+  // ---- 地面分区：混凝土硬化 + 绿化带 ----
+  band(0,0,108,70,0x7d858a,0.005);                       // 全厂硬化底
+  band(0,-16,104,30,0x848d92,0.01);                      // 生产区混凝土
+  band(0,26.5,104,7,0x5d6b58,0.015);                     // 南侧绿化
+  band(-50,0,5,62,0x5d6b58,0.015); band(50,0,5,62,0x5d6b58,0.015);
+  band(0,-32.5,104,4,0x5d6b58,0.015);                    // 北侧绿化
+  for(let x=-48;x<=48;x+=8)band(x,-16,0.14,30,0x6d767c,0.02);   // 伸缩缝
+  for(let z=-28;z<=-4;z+=8)band(0,z,104,0.14,0x6d767c,0.02);
+
+  // ---- 环厂道路 + 标线 ----
+  function road(x,z,w,d){
+    band(x,z,w,d,0x4c5358,0.03);
+    const horiz=w>d, len=horiz?w:d;
+    for(let t=-len/2+2;t<len/2-1;t+=4)
+      band(horiz?x+t:x,horiz?z:z+t,horiz?2:0.22,horiz?0.22:2,0xd8d5c8,0.045);
+  }
+  road(0,14,100,6);            // 南侧主路（大门进厂）
+  road(0,-2,100,5);            // 生产区前道路/装卸坪前
+  road(-44,6,5,22); road(44,6,5,22);   // 东西连接路
+  road(0,21,14,8);             // 大门引道
+  // 斑马线
+  for(let i=0;i<5;i++)band(-2.4+i*1.2,17.6,0.7,2.2,0xd8d5c8,0.045);
+
+  // ---- 厂房建筑（带屋面设备/窗带/卷帘门/标识/月台）----
+  function hall(x,z,w,d,h,name,ws,opts={}){
+    const g={ws};
+    box(w+0.6,0.6,d+0.6,0x6e7a81,x,0.3,z,g);                                   // 勒脚
+    const body=box(w,h,d,0,x,h/2+0.4,z,{...g,material:wallMat(Math.round(w/3))});
+    box(w+0.7,0.45,d+0.7,0x59666f,x,h+0.6,z,{...g,rough:0.7,metal:0.3});       // 屋面压顶
+    box(w*0.92,0.3,1.4,0x4d5b66,x,h+0.95,z,{...g,rough:0.7,metal:0.3});        // 屋脊
+    for(let i=0;i<Math.max(2,w/6|0);i++){                                      // 采光带
+      const lx=x-w/2+3+i*(w-6)/Math.max(1,(w/6|0)-1||1);
+      box(2.6,0.16,d*0.55,0x8fa5ae,lx,h+0.86,z,{...g,rough:0.35,metal:0.4});}
+    const vents=Math.max(2,w/7|0);
+    for(let i=0;i<vents;i++){const vx=x-w/2+3.5+i*(w-7)/Math.max(1,vents-1);   // 屋顶风机
+      cyl(0.5,0.62,0.85,0x7c8a93,vx,h+1.2,z-d/4,{...g,rough:0.55,metal:0.5});
+      cyl(0.68,0.68,0.14,0x66727b,vx,h+1.68,z-d/4,{...g,rough:0.55,metal:0.5});}
+    box(3.2,1.1,2.2,0x8b979e,x+w/4,h+1.35,z+d/5,{...g,rough:0.6,metal:0.4});   // 屋面空调机组
+    box(2.2,0.9,1.8,0x7e8a91,x-w/4,h+1.25,z+d/5,{...g,rough:0.6,metal:0.4});
+    // 南立面窗带 + 竖框
+    box(w*0.62,1.15,0.14,0x2f3f4a,x+w*0.1,h-1.5,z+d/2+0.05,{...g,rough:0.3,metal:0.45});
+    for(let i=0;i<=10;i++)box(0.09,1.15,0.06,0x9aa6ac,x+w*0.1-w*0.31+i*w*0.062,h-1.5,z+d/2+0.14,{...g,cast:false});
+    // 卷帘门 + 月台
+    const doors=opts.doors||2;
+    for(let i=0;i<doors;i++){
+      const dx=x-w/2+3.2+i*5.4;
+      box(3.6,3.4,0.16,0x77838b,dx,2.1,z+d/2+0.06,{...g,rough:0.6,metal:0.45});
+      for(let k=0;k<6;k++)box(3.6,0.07,0.05,0x5c686f,dx,0.7+k*0.55,z+d/2+0.16,{...g,cast:false});
+      box(4.4,0.9,1.8,0x757f86,dx,0.45,z+d/2+1.0,g);                            // 装卸月台
+      box(0.5,0.5,0.25,0x3c454c,dx-1.2,0.95,z+d/2+1.95,g);                     // 防撞垫
+      box(0.5,0.5,0.25,0x3c454c,dx+1.2,0.95,z+d/2+1.95,g);
+    }
+    box(4.6,0.18,2.0,0x5d6d79,x-w/2+3.2+(doors-1)*2.7,4.15,z+d/2+1.0,{...g,rough:0.6,metal:0.4}); // 雨棚
+    box(1.1,2.3,0.14,0x46545e,x+w/2-1.6,1.55,z+d/2+0.06,g);                    // 人员门
+    box(2.4,0.16,1.2,0x5d6d79,x+w/2-1.6,2.85,z+d/2+0.6,g);
+    if(name)sign(name,x,h-0.55,z+d/2+0.12,Math.min(9,w*0.45));
+    return body;
+  }
+
+  // 工艺流向（西→东）：原料/奶仓 → 发酵 → 灌装 → 冷库 → 装卸
+  hall(-15,-17,20,15,7.5,'发酵车间','fermentation',{doors:2});
+  hall(8,-17,22,15,7.5,'灌装车间','filling',{doors:3});
+  hall(32,-17,18,15,8.5,'成品冷库 2–6℃','coldstore',{doors:3});
+  TwinScene.label(S,'发酵车间',-15,11.2,-17,5.6);
+  TwinScene.label(S,'灌装车间',8,11.2,-17,5.6);
+  TwinScene.label(S,'成品冷库',32,12.2,-17,5.6);
+  // 车间状态灯（汇总该车间设备状态：有报警红、有停机灰、有维护蓝、待机黄、全运行绿）
+  const hallBeacons={};
+  [['fermentation',-6.5],['filling',17.5],['coldstore',40]].forEach(([id,bx])=>{
+    const m=new THREE.MeshStandardMaterial({color:0x52c41a,emissive:0x52c41a,emissiveIntensity:1,roughness:0.4});
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,3.4,8),
+      new THREE.MeshStandardMaterial({color:0x59666f,roughness:0.6,metalness:0.5}));
+    pole.position.set(bx,1.7,-8.6); pole.castShadow=true; S.add(pole);
+    const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.34,18,14),m);
+    lamp.position.set(bx,3.65,-8.6); lamp.userData.workshopId=id; S.add(lamp);
+    hallBeacons[id]=m;
   });
-  // 厂区道路
-  TwinScene.band(ctx.scene,0,10,76,5,0x565e64);
-  TwinScene.band(ctx.scene,0,10,76,0.3,0xc39a2e);
+  ctx.onFrame(t=>{
+    for(const ws of WORKSHOPS){
+      const sum=PointRegistry.workshopSummary(ws.id);
+      const st=sum.alarm?'alarm':sum.maintenance?'maintenance':sum.stopped?'stopped':sum.standby?'standby':'running';
+      const meta=PointRegistry.STATES[st], m=hallBeacons[ws.id];
+      m.color.set(meta.color); m.emissive.set(meta.color);
+      m.emissiveIntensity=st==='alarm'?(Math.sin(t*7)>0?1.8:0.2):1;
+    }
+  });
+
+  // ---- 原料接收 + 奶仓群（西侧）----
+  band(-38,-17,17,19,0x7a8389,0.025);
+  hall(-41,-23,11,7,5,'原料接收',null,{doors:1});
+  [-34.5,-30.5].forEach((tx,i)=>{ [-19,-13.5].forEach(tz=>{                     // 不锈钢奶仓 x4
+    cyl(1.7,1.7,7.5,0xb9c2c6,tx,4.15,tz,{rough:0.34,metal:0.92});
+    cyl(0.25,1.7,1.1,0xaab4b9,tx,8.45,tz,{rough:0.34,metal:0.92});
+    cyl(1.78,1.78,0.35,0x8d979d,tx,0.55,tz,{rough:0.6,metal:0.6});
+    box(0.08,7.2,0.08,0x6e7a81,tx+1.85,3.9,tz,{metal:0.5});                    // 爬梯
+    for(let k=0;k<9;k++)box(0.4,0.05,0.05,0x6e7a81,tx+1.85,0.8+k*0.8,tz,{cast:false});
+  });});
+  TwinScene.label(S,'原料接收 · 奶仓',-36,11,-17,5.2);
+
+  // ---- CIP / 动力站（西南，就近供发酵灌装）----
+  hall(-30,5.5,17,9,5.5,'CIP · 动力站',null,{doors:2});
+  [-37.5,-34.5].forEach(tx=>{                                                  // 冷却塔
+    cyl(1.5,1.8,3.4,0x9aa6ac,tx,1.7,-1.5,{rough:0.7,metal:0.3});
+    cyl(1.25,1.25,0.5,0x59666f,tx,3.65,-1.5,{rough:0.7,metal:0.3});});
+  cyl(0.55,0.75,11,0x8d979d,-20.5,5.5,3,{rough:0.6,metal:0.5});                // 锅炉烟囱
+  cyl(0.58,0.58,0.8,0xb85a24,-20.5,10.6,3,{rough:0.6,metal:0.4});
+  [-24,-20.8].forEach(tx=>{                                                    // 卧式储罐
+    const t=cyl(1.15,1.15,4.6,0xaab4b9,tx,1.5,8.6,{rough:0.4,metal:0.8}); t.rotation.z=Math.PI/2;
+    box(0.5,0.7,1.6,0x6e7a81,tx-1.4,0.35,8.6); box(0.5,0.7,1.6,0x6e7a81,tx+1.4,0.35,8.6);});
+  TwinScene.label(S,'CIP · 动力站',-30,8.6,5.5,5.2);
+
+  // ---- 办公质检楼（东南）+ 停车场 ----
+  hall(30,6,16,8,6,'办公 · 质检',null,{doors:1});
+  for(let r=0;r<2;r++)for(let i=0;i<8;i++){                                    // 停车位标线
+    const px=14+i*3.1,pz=6.5+r*4.6;
+    band(px,pz,0.14,4.2,0xd8d5c8,0.045); band(px+2.8,pz,0.14,4.2,0xd8d5c8,0.045);}
+  const carCols=[0x8d979d,0x5d6d79,0x707d86,0x9aa0a2,0x4d5b66];
+  [[15.4,6.5],[21.6,6.5],[27.8,11.1],[18.5,11.1],[33.9,6.5]].forEach(([cx,cz],i)=>{
+    box(1.8,0.55,4.1,carCols[i],cx,0.48,cz,{rough:0.45,metal:0.5});
+    box(1.65,0.5,2.1,0x33424e,cx,0.98,cz-0.15,{rough:0.3,metal:0.4});
+    [[-0.82,-1.35],[0.82,-1.35],[-0.82,1.35],[0.82,1.35]].forEach(([dx,dz])=>{
+      const w=cyl(0.34,0.34,0.24,0x2c3236,cx+dx,0.34,cz+dz,{rough:0.9}); w.rotation.z=Math.PI/2;});
+  });
+  TwinScene.label(S,'办公 · 质检',30,9.4,6,5.0);
+
+  // ---- 装卸区货车（冷库/灌装月台前）----
+  function truck(x,z,color){
+    box(2.5,2.7,7.6,0xd4d8d6,x,1.95,z,{rough:0.55,metal:0.3});                // 厢体
+    box(2.45,0.5,7.6,0xb9c0c2,x,3.5,z,{rough:0.55,metal:0.3});
+    box(2.4,1.9,2.1,color,x,1.35,z+4.55,{rough:0.5,metal:0.4});                // 驾驶室
+    box(2.2,0.8,0.1,0x2f3f4a,x,1.85,z+5.62,{rough:0.3,metal:0.4});
+    [[-1.15,-2.6],[1.15,-2.6],[-1.15,1.8],[1.15,1.8],[-1.15,4.6],[1.15,4.6]].forEach(([dx,dz])=>{
+      const w=cyl(0.52,0.52,0.36,0x2c3236,x+dx,0.52,z+dz,{rough:0.9}); w.rotation.z=Math.PI/2;});
+  }
+  truck(27.5,-4.6,0x5d6d79); truck(35,-4.6,0x707d86); truck(2.5,-4.6,0x66727e);
+  // 托盘堆（装卸坪）
+  [[20,-6],[21.4,-6],[20.7,-4.8],[-8,-6]].forEach(([px,pz])=>{
+    box(1.3,0.16,1.3,0x9a7f56,px,0.12,pz,{rough:0.95});
+    box(1.15,0.85,1.15,0xb9b2a2,px,0.62,pz,{rough:0.95});});
+
+  // ---- 管廊：动力站 → 发酵/灌装，奶仓 → 发酵 ----
+  function pipeRun(x1,z1,x2,z2,h=4.6){
+    const len=Math.hypot(x2-x1,z2-z1), ang=Math.atan2(z2-z1,x2-x1);
+    const n=Math.max(2,Math.round(len/7));
+    for(let i=0;i<=n;i++){const px=x1+(x2-x1)*i/n,pz=z1+(z2-z1)*i/n;
+      box(0.28,h,0.28,0x6e7a81,px,h/2,pz,{metal:0.5});
+      box(1.5,0.22,0.28,0x6e7a81,px,h,pz,{metal:0.5,ry:-ang});}
+    [[0x9fb0b8,0.16,-0.45],[0xb85a24,0.13,0],[0x7d9aa8,0.13,0.45]].forEach(([c,r,off])=>{
+      const p=cyl(r,r,len,c,(x1+x2)/2-Math.sin(ang)*off,h+0.35,(z1+z2)/2+Math.cos(ang)*off,{rough:0.45,metal:0.7,seg:10});
+      p.rotation.z=Math.PI/2; p.rotation.y=-ang;});
+  }
+  pipeRun(-30,-0.5,-15,-8.5);        // 动力 → 发酵
+  pipeRun(-15,-8.5,8,-8.5);          // 发酵 → 灌装（楼前管廊）
+  pipeRun(-29,-16,-25.5,-16,5.2);    // 奶仓 → 发酵
+
+  // ---- 围墙 + 大门 + 门卫 ----
+  const fenceMat=new THREE.MeshStandardMaterial({color:0x8d979d,roughness:0.7,metalness:0.5,transparent:true,opacity:0.35,side:THREE.DoubleSide});
+  function fence(x,z,len,ry){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(len,2.1),fenceMat);
+    m.position.set(x,1.25,z); m.rotation.y=ry; S.add(m);
+    const n=Math.round(len/6);
+    for(let i=0;i<=n;i++){const t=-len/2+len*i/n;
+      box(0.14,2.4,0.14,0x66727b,x+Math.cos(ry)*t,1.2,z-Math.sin(ry)*t,{metal:0.5});}
+    box(len,0.1,0.1,0x66727b,x,2.32,z,{metal:0.5,ry});
+  }
+  fence(0,-30,100,0); fence(-50,0,60,Math.PI/2); fence(50,0,60,Math.PI/2);
+  fence(-29,25,42,0); fence(29,25,42,0);                                       // 南墙留大门缺口
+  box(7.6,2.0,0.16,0x5d6d79,-4.2,1.15,25,{metal:0.5});                        // 伸缩门（半开）
+  for(let i=0;i<9;i++)box(0.09,1.9,0.09,0x9aa6ac,-7.6+i*0.85,1.15,25.12,{cast:false});
+  box(3.4,2.9,3,0xa7b0b4,9.5,1.65,23.5);                                       // 门卫室
+  box(3.8,0.25,3.4,0x59666f,9.5,3.25,23.5);
+  box(2.6,1.0,0.12,0x2f3f4a,9.5,1.95,21.95,{rough:0.3,metal:0.4});
+  sign('酸奶工厂',-11,2.6,24.8,6.5);
+  // 路灯
+  [[-36,10.6],[-12,10.6],[12,10.6],[36,10.6],[-36,-5.2],[20,-5.2]].forEach(([lx,lz])=>{
+    cyl(0.09,0.12,5.6,0x59666f,lx,2.8,lz,{metal:0.6,seg:8});
+    box(1.1,0.12,0.3,0x46545e,lx,5.65,lz+(lz>0?-0.4:0.4),{metal:0.5});});
+  // 绿化树木/绿篱（低饱和）
+  function tree(x,z,s=1){
+    cyl(0.14*s,0.2*s,1.5*s,0x5c4a38,x,0.75*s,z,{rough:1,seg:8});
+    const c1=new THREE.Mesh(new THREE.SphereGeometry(1.25*s,12,10),mat(0x4d6049,1,0));
+    c1.position.set(x,2.4*s,z);c1.castShadow=true;S.add(c1);
+    const c2=new THREE.Mesh(new THREE.SphereGeometry(0.9*s,12,10),mat(0x55684f,1,0));
+    c2.position.set(x+0.7*s,3.0*s,z+0.3*s);c2.castShadow=true;S.add(c2);
+  }
+  for(let x=-46;x<=46;x+=9.2){if(Math.abs(x)>8)tree(x,27.5,0.95+((x*7)%3)*0.12);}
+  [-46,-46,46,46].forEach((x,i)=>tree(x,-24+i*14,1));
+  for(let x=-40;x<=40;x+=10)tree(x,-32.3,0.9);
+  box(26,0.75,1.1,0x52634e,-24,0.4,22.8,{rough:1}); box(26,0.75,1.1,0x52634e,26,0.4,22.8,{rough:1});
+  // 工艺流向地贴箭头（原料→发酵→灌装→冷库）
+  [[-27,-10.5],[-3.5,-10.5],[20,-10.5]].forEach(([ax,az])=>{
+    band(ax,az,2.6,0.5,0xc39a2e,0.05);
+    const tri=new THREE.Mesh(new THREE.ConeGeometry(0.62,1.3,3),mat(0xc39a2e,0.9,0));
+    tri.rotation.set(-Math.PI/2,0,-Math.PI/2); tri.scale.y=0.18; tri.position.set(ax+1.8,0.06,az); S.add(tri);});
+
   PerfPanel.mount(ctx);
   TwinScene.onPick(ctx,'workshopId',id=>location.href='workshop.html?id='+id);
   // 卡片 + 注册表 + 数据
@@ -39,7 +251,7 @@
     const card=document.createElement('div'); card.className='card';
     card.innerHTML=`<h3>${ws.name}</h3><p>${ws.desc}</p><p>设备 ${ws.devices.length} 台 · 点位 ${
       ws.devices.reduce((a,d)=>a+(PointRegistry.getDevice(d.id)?.points.size||0),0)} 个</p>
-      <p class="kpi" id="kpi-${ws.id}">--</p><p id="kpil-${ws.id}"></p>`;
+      <p class="kpi" id="kpi-${ws.id}">--</p><p id="kpil-${ws.id}"></p><p id="state-${ws.id}" style="font-size:12px"></p>`;
     card.onclick=()=>location.href='workshop.html?id='+ws.id;
     cards.appendChild(card);
   }
@@ -53,9 +265,18 @@
       }
     }
   }
-  PointRegistry.onUpdate(refreshKpi);
+  function refreshStates(){
+    for(const ws of WORKSHOPS){
+      const sum=PointRegistry.workshopSummary(ws.id), el=document.getElementById('state-'+ws.id);
+      if(el)el.innerHTML=Object.entries(PointRegistry.STATES).filter(([k])=>sum[k])
+        .map(([k,m])=>`<span style="display:inline-block;margin-right:8px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${m.color};margin-right:3px"></span>${m.label} ${sum[k]}</span>`).join('');
+    }
+  }
+  PointRegistry.onUpdate(()=>{refreshKpi();refreshStates();});
+  setInterval(refreshStates,1000);
   await DataLayer.start(PointRegistry,s=>{
     badge.textContent=s.label; badge.className='badge'+(s.warn?' warn':'');});
-  status.textContent='3 个车间可进入 · 点位总数 '+PointRegistry.allPoints().length;
-  window.__TEST__={page:'overview',workshops:WORKSHOPS.length,points:PointRegistry.allPoints().length};
+  status.textContent='工艺流向：原料奶仓 → 发酵 → 灌装 → 冷库 → 装卸 · 3 个车间可点击进入'; refreshStates();
+  window.__TEST__={page:'overview',workshops:WORKSHOPS.length,points:PointRegistry.allPoints().length,
+    meshes:(()=>{let n=0;S.traverse(o=>{if(o.isMesh)n++;});return n;})()};
 })();
