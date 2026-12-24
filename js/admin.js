@@ -214,8 +214,8 @@
     const pid='FIL01.NEW'+String(n).padStart(2,'0');
     const r={workshop:'filling',deviceId:'FIL01',modelNode:'FIL01_FillingHead',pointId:pid,
       name:'新点位',unit:'-',min:0,max:100,sourceType:'mqtt',enabled:1,
-      topic:'yogurt/factory/filling/FIL01/'+pid.split('.')[1],field:'value',alias:'',
-      iotdbPath:'root.yogurt.factory.'+pid,behavior:'value',_key:++keySeq,_isNew:true};
+      topic:'yogurt/factory/filling/FIL01',field:pid.split('.')[1],alias:'',
+      iotdbPath:'root.yogurt.factory.filling.'+pid,behavior:'value',_key:++keySeq,_isNew:true};
     rows.unshift(r); page=1; $('filter').value=''; $('srcFilter').value=''; $('wsFilter').value=''; $('stateFilter').value='';
     render();
     const el=tbody.querySelector(`input[data-k="${r._key}"][data-f="name"]`); el&&el.focus(); el&&el.select();

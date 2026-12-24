@@ -45,6 +45,7 @@ from urllib.parse import unquote, urlparse
 ROOT = Path(__file__).resolve().parent
 START_TIME = time.time()
 VERSION = "1.1.0"
+SEED_VERSION = "2"  # 点位口径对齐版（设备级 topic + field=点位短名）；旧库靠它做一次性迁移
 DB_PATH = ROOT / "data" / "twin.db"
 
 # 前端 camelCase 字段 <-> 数据库列名
@@ -97,6 +98,7 @@ def init_db():
             rows = load_json_file(ROOT / "config" / "bindings.json", {}).get("bindings", [])
             insert_bindings(conn, rows)
             print(f"[seed] bindings 导入 {len(rows)} 条 <- config/bindings.json")
+        migrate_bindings_seed(conn)
         if conn.execute("SELECT COUNT(*) FROM kv WHERE key='datasource'").fetchone()[0] == 0:
             cfg = load_json_file(ROOT / "config" / "datasource.json", {"mode": "mock"})
             if os.environ.get("RENDER"):
@@ -145,6 +147,54 @@ def insert_bindings(conn, rows):
             vals.append(v)
         data.append((*vals, i))
     conn.executemany(sql, data)
+
+
+def migrate_bindings_seed(conn):
+    """一次性种子对齐迁移（kv.seed_version 记版本，跑过不再跑）。
+
+    旧库存量行若仍是旧式点位级 topic（topic 以 /{点位短名} 结尾且 field=value），
+    按新种子更新 workshop/deviceName/unit/min/max/topic/field/iotdbPath/behavior，
+    保留 id/sort/enabled 与名称等其余字段；后台已改过（topic 已非旧式）的行不覆盖。
+    按 pointId+modelNode 对种子（同 pointId 有多模型节点行），无复合命中且 pointId
+    在种子中唯一时才按 pointId 兜底。
+    """
+    row = conn.execute("SELECT value FROM kv WHERE key='seed_version'").fetchone()
+    try:
+        if row and int(row[0]) >= int(SEED_VERSION):
+            return
+    except (TypeError, ValueError):
+        pass
+    seed = load_json_file(ROOT / "config" / "bindings.json", {}).get("bindings", [])
+    by_key = {(r.get("pointId"), r.get("modelNode")): r for r in seed}
+    by_point = {}
+    for r in seed:
+        by_point.setdefault(r.get("pointId"), []).append(r)
+    updated = untouched = 0
+    for db in conn.execute("SELECT id, point_id, model_node, topic, field FROM bindings").fetchall():
+        pid = db["point_id"] or ""
+        short = pid.split(".", 1)[1] if "." in pid else ""
+        if not short or db["field"] != "value" or not (db["topic"] or "").endswith("/" + short):
+            untouched += 1  # 后台已改过或已是新口径，不覆盖
+            continue
+        s = by_key.get((pid, db["model_node"]))
+        if s is None and len(by_point.get(pid, [])) == 1:
+            s = by_point[pid][0]
+        if s is None:
+            untouched += 1
+            continue
+        conn.execute(
+            "UPDATE bindings SET workshop=?, device_name=?, unit=?, min_value=?, max_value=?, "
+            "topic=?, field=?, iotdb_path=?, behavior=? WHERE id=?",
+            (s.get("workshop"), s.get("deviceName"), s.get("unit"),
+             None if s.get("min") in (None, "") else float(s["min"]),
+             None if s.get("max") in (None, "") else float(s["max"]),
+             s.get("topic"), s.get("field"), s.get("iotdbPath"), s.get("behavior"), db["id"]))
+        updated += 1
+    conn.execute(
+        "INSERT INTO kv(key,value,updated_at) VALUES('seed_version',?,datetime('now','localtime')) "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+        (SEED_VERSION,))
+    print(f"[seed] 点位口径对齐迁移 seed_version={SEED_VERSION}：更新 {updated} 条，未动 {untouched} 条")
 
 
 def read_bindings():

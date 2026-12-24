@@ -30,7 +30,7 @@ js/data.js            数据层：mock / MQTT / IoTDB 三驱动，断连回退 m
 js/perf.js            小齿轮运行自检（FPS/资源/堆/降级）
 assets/glb/           7 类设备 GLB 独立文件
 config/datasource.json 数据源配置（示例，无真实凭据）
-config/bindings.json  点位绑定表（143 条，双ID映射）
+config/bindings.json  点位绑定表（181 条，双ID映射）
 config/points/        各设备原始点位表（绑定表来源）
 tools/sim-publish.py  MQTT 模拟数据发布（明确模拟）
 ```
@@ -46,8 +46,10 @@ tools/sim-publish.py  MQTT 模拟数据发布（明确模拟）
 数据源配置存数据库（首次导入 `config/datasource.json`），API：`GET/PUT /api/datasource`；
 改 `mode`：
 - `mock`：模拟驱动，页眉标注「模拟数据」。
-- `mqtt`：MQTT over WebSocket（内置最小 MQTT 3.1.1 客户端，无需 mqtt.js）。topic 建议 ISA-95 层级 `yogurt/factory/{车间}/{设备}/{点位}`。
-- `iotdb`：REST `/rest/v2/query` 轮询 last，测点路径取绑定表 iotdbPath。浏览器直连需 IoTDB 开 CORS，生产建议后端代理；auth 现场填，勿提交公开仓库。
+- `mqtt`：MQTT over WebSocket（内置最小 MQTT 3.1.1 客户端，无需 mqtt.js）。topic 为设备级
+  `yogurt/factory/{车间}/{设备}`，一条消息含该设备多点位，绑定 field 填点位短名截取。
+- `iotdb`：REST `/rest/v2/query` 轮询 last，测点路径取绑定表 iotdbPath
+  （`root.yogurt.factory.{车间}.{设备}.{点位短名}`）。浏览器直连需 IoTDB 开 CORS，生产建议后端代理；auth 现场填，勿提交公开仓库。
 真实源连不上/断连自动回退 mock 并在页眉明示，不冒充真实值。
 
 ### PLC 多点位消息截取
@@ -91,7 +93,9 @@ python3 tools/sim-publish.py 127.0.0.1 18883
 - 新增 Blender 参数化自建 GLB（`tools/build_models.py` 可复现，无第三方模型/许可证问题）：
   奶仓/巴氏杀菌/均质/锅炉/空压机/冷水机/货车/汽车；总览车辆与厂房按公开绿色工厂风格
   （蓝白厂房、屋顶光伏、超洁净灌装、智能码垛）参考，模拟布局非真实厂区。
-- 点位绑定 181 条（新增原料/动力 38 条），旧库启动自动补入新增种子点位。
+- 点位绑定 181 条（新增原料/动力 38 条），旧库启动自动补入新增种子点位；点位口径已与
+  v10 映射表 v2 对齐（设备级 topic、field=点位短名、iotdbPath 带 factory 层），旧库启动时
+  按 kv `seed_version` 做一次性迁移，后台已改过的行不覆盖。
 - 模型朝向/产线连接全面检查（2026-12-24）：修复新模型部件原点在地面导致电机/风机动画绕原点公转
   （均质电机、空压电机/侧风机、冷水双顶风机改为枢轴原点，`tools/build_models.py` 可复现）；
   冷库蒸发器风机误加到冷水机已去除；辊筒整排合并节点不再翻滚。
