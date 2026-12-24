@@ -1,8 +1,4 @@
-# 酸奶工厂 3D 数字孪生系统
-
-> 模拟演示项目：虚构工厂布局与模拟数据，非真实工厂实景，不含真实凭据。
-> Render 部署：登录 render.com → New → Blueprint → 选择本仓库 → Apply，打开分配的 onrender.com 地址。
-> GLB 模型在仓库中以 `assets/glb/*.glb.b64` 文本存放，`server.py` 自动解码返回。
+# 酸奶工厂 3D 数字孪生系统骨架
 
 总览 → 车间多页系统，GLB/JS/HTML 分离，不再单文件内嵌。原版单文件未改动。
 
@@ -84,3 +80,15 @@ python3 tools/sim-publish.py 127.0.0.1 18883
 
 ## 生产可用判定边界
 骨架与链路已自测（见 TEST_REPORT.md），但真实工厂数据源（真实 broker/PLC/IoTDB 实例与账号）、真实工厂布局素材、Windows/大屏真机、24h soak 均未验，不能称完全生产验证。接真实源时：改 datasource.json + 后台核对绑定 topic/路径，先小范围一个车间联调再全厂。
+
+## 本轮扩展（2026-12-24）
+- 服务端模拟 MQTT broker：`server.py` 内置 MQTT 3.1.1 over WebSocket（`/mqtt-sim`），每秒按设备 topic
+  `yogurt/factory/{车间}/{设备}` 持续发布多点位消息，payload 带 `"sim":true`，页眉明示
+  「模拟MQTT持续发布（服务端模拟broker，非真实数据）」；状态查 `/api/sim/status`。接真实 broker 改 datasource 配置。
+- 多页面：工厂总览 / 原料预处理 / 发酵 / 灌装包装 / 冷库物流 / CIP·动力 / 单设备爆炸图 / 点位后台，页眉导航互通。
+- 产线连通：各区域设备按工艺顺序以不锈钢管道/输送桥连接，物料流动按上游设备状态启停。
+- 单设备页 `device.html?ws=&id=`：滑杆爆炸图展开部件，点部件看对应点位值/上下限/状态/趋势。
+- 新增 Blender 参数化自建 GLB（`tools/build_models.py` 可复现，无第三方模型/许可证问题）：
+  奶仓/巴氏杀菌/均质/锅炉/空压机/冷水机/货车/汽车；总览车辆与厂房按公开绿色工厂风格
+  （蓝白厂房、屋顶光伏、超洁净灌装、智能码垛）参考，模拟布局非真实厂区。
+- 点位绑定 181 条（新增原料/动力 38 条），旧库启动自动补入新增种子点位。

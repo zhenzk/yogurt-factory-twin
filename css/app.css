@@ -6,7 +6,7 @@ header h1{font-size:16px;margin:0;font-weight:600}header a{color:#9fc3d8;text-de
 #app{position:relative;height:calc(100vh - 52px)}#app canvas{display:block}
 .panel{position:absolute;left:14px;top:14px;z-index:10;background:rgba(23,36,46,.94);color:#dde5ea;border:1px solid #3c4a55;border-top:3px solid #4d7d99;border-radius:4px;padding:12px 14px;max-width:340px;font-size:13px;line-height:1.6}
 .panel h2{margin:0 0 6px;font-size:15px}.panel .sub{color:#9fb2bf;font-size:12px}
-.cards{position:absolute;right:14px;top:14px;z-index:10;display:flex;flex-direction:column;gap:10px;width:250px}
+.cards{position:absolute;right:14px;top:14px;z-index:10;display:flex;flex-direction:column;gap:10px;width:250px;max-height:calc(100vh - 90px);overflow:auto}
 .card{background:#fff;border:1px solid #d4dde2;border-radius:4px;padding:12px 14px;cursor:pointer}
 .card:hover{border-color:#4d7d99}.card h3{margin:0 0 4px;font-size:14px}.card p{margin:0;color:#5b6b76;font-size:12px;line-height:1.6}
 .card .kpi{font-size:20px;color:#17242e;font-weight:600}

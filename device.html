@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="css/app.css">
+<title>单设备 · 酸奶工厂 3D 数字孪生</title></head><body>
+<header><h1 id="devTitle">单设备</h1><a id="backWs" href="workshop.html">← 返回车间</a>
+<a href="index.html">工厂总览</a><span class="spacer"></span>
+<a href="admin.html">点位后台</a><span class="badge warn" id="dataBadge">数据连接中…</span></header>
+<div id="app">
+<div class="panel"><h2 id="devName">设备</h2>
+<div class="sub">爆炸图：拖动滑杆展开部件，点击部件或右侧部件名看对应点位。</div>
+<div style="margin:10px 0"><label>爆炸展开 <input id="explode" type="range" min="0" max="100" value="0" style="width:150px;vertical-align:middle"></label>
+<button id="explodeBtn" style="margin-left:8px">展开/合拢</button></div>
+<div id="devState" style="font-size:13px"></div><div id="status">加载设备中…</div></div>
+<div id="devicePanel" class="open"><div class="head"><h3 id="partName">全部部件</h3><button id="showAll">全部点位</button></div>
+<div id="partBtns" style="padding:8px 12px;border-bottom:1px solid #e3e9ed"></div>
+<div id="pointList"></div></div>
+<div class="hint">拖动旋转 · 滚轮缩放 · 点击部件看点位 · 滑杆爆炸展开</div></div>
+<script src="js/vendor/three.bundle.js"></script>
+<script src="js/workshops.js"></script>
+<script src="js/points-registry.js"></script>
+<script src="js/data.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/perf.js"></script>
+<script src="js/device.js"></script><script src="js/nav.js"></script></body></html>

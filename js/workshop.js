@@ -11,13 +11,15 @@
   TwinScene.band(ctx.scene,0,-2,34,15,ws.color);
   TwinScene.label(ctx.scene,ws.name,0,8.6,-12,3.8);
   await PointRegistry.loadWorkshop(ws);
+  DataLayer.start(PointRegistry,s=>{badge.textContent=s.label;badge.className='badge'+(s.warn?' warn':'');}); // 数据先行，不等模型
   const placed=[]; const failed=[];
-  for(const dev of ws.devices){
+  await Promise.all(ws.devices.map(async dev=>{ // 并行加载 GLB，避免逐台等待
     try{
       const p=await TwinScene.placeDevice(ctx.scene,dev); placed.push(p);
       TwinScene.label(ctx.scene,dev.id,dev.x,p.size.y+0.9,dev.z,2.1);
     }catch(e){ failed.push(dev.id+'('+dev.glb+')'); console.error(e); }
-  }
+  }));
+  placed.sort((a,b)=>ws.devices.findIndex(d=>d.id===a.id)-ws.devices.findIndex(d=>d.id===b.id));
   if(failed.length)status.textContent='设备模型加载失败: '+failed.join(', ')+'，请检查 assets/glb 文件';
   // AABB 穿模粗筛
   const overlaps=[];
@@ -29,6 +31,63 @@
     if(ox>0.01&&oy>0.01&&oz>0.01)overlaps.push(placed[i].id+'x'+placed[j].id);
   }
   if(!failed.length)status.textContent='设备 '+placed.length+' 台（GLB 直摆）· AABB穿模: '+(overlaps.length?overlaps.join('; '):'无');
+
+  // ---- 产线连通：设备按工艺顺序用管道/输送桥连成规范产线，物料流动按上游状态 ----
+  const flowDots=[];
+  (function buildLine(){
+    const steel=new THREE.MeshStandardMaterial({color:0xb9c2c6,roughness:0.34,metalness:0.92,envMapIntensity:0.95});
+    const dark=new THREE.MeshStandardMaterial({color:0x59666f,roughness:0.6,metalness:0.5});
+    const beltMat=new THREE.MeshStandardMaterial({color:0x3c454c,roughness:0.9,metalness:0.1});
+    TwinScene.band(ctx.scene,0,1.9,32,0.22,0xc39a2e); // 产线地面引导线
+    const segNames={raw:'奶仓→巴杀→均质',fermentation:'发酵液输送',filling:'灌装→输送→码垛',coldstore:'输送→AGV→冷库',utility:'公用工程管廊'};
+    for(let i=0;i<placed.length-1;i++){
+      const a=placed[i],b=placed[i+1];
+      const x1=a.box.max.x-0.2,x2=b.box.min.x+0.2,z=(a.obj.position.z+b.obj.position.z)/2;
+      if(x2-x1<0.4)continue;
+      const mid=(x1+x2)/2,len=x2-x1;
+      // 不锈钢工艺管道（发酵/冷库）或输送桥（灌装段）
+      const pipe=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,len,12),steel);
+      pipe.rotation.z=Math.PI/2; pipe.position.set(mid,1.55,z-0.9); pipe.castShadow=true; ctx.scene.add(pipe);
+      const pipe2=pipe.clone(); pipe2.position.y=1.25; pipe2.scale.set(1,1,1); ctx.scene.add(pipe2);
+      for(const sx of [x1+0.4,mid,x2-0.4]){ // 管道支架
+        const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.55,0.12),dark);
+        leg.position.set(sx,0.78,z-0.9); leg.castShadow=true; ctx.scene.add(leg);}
+      if(ws.id==='filling'||ws.id==='coldstore'){ // 输送桥：桥面+护栏，把前后设备 physically 连起来
+        const bridge=new THREE.Mesh(new THREE.BoxGeometry(len,0.09,0.95),beltMat);
+        bridge.position.set(mid,1.02,z); bridge.castShadow=true; bridge.receiveShadow=true; ctx.scene.add(bridge);
+        for(const dz of [-0.52,0.52]){
+          const rail=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.035,len,8),steel);
+          rail.rotation.z=Math.PI/2; rail.position.set(mid,1.38,z+dz); ctx.scene.add(rail);}
+        for(const sx of [x1+0.5,x2-0.5]){
+          const leg=new THREE.Mesh(new THREE.BoxGeometry(0.12,1.0,0.9),dark);
+          leg.position.set(sx,0.5,z); ctx.scene.add(leg);}
+      }
+      TwinScene.label(ctx.scene,'→',mid,2.35,z-0.9,1.5);
+      // 物料流动点（酸奶杯/料流），上游运行才流
+      for(let k=0;k<5;k++){
+        const cup=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.12,0.3,12),
+          new THREE.MeshStandardMaterial({color:0xe8e2d4,roughness:0.6}));
+        cup.castShadow=true; ctx.scene.add(cup);
+        flowDots.push({mesh:cup,x1:x1+0.3,x2:x2-0.3,z:(ws.id==='filling'||ws.id==='coldstore')?z:z-0.9,
+          y:(ws.id==='filling'||ws.id==='coldstore')?1.25:1.55,off:k/5,from:a.id});
+      }
+    }
+    if(ws.id==='coldstore'){ // AGV 固定路线地贴（输送出口→冷库门）
+      TwinScene.band(ctx.scene,-1,-0.4,16,0.16,0x4d7d99);
+      TwinScene.band(ctx.scene,-8.8,-1.7,0.16,2.8,0x4d7d99);
+      TwinScene.band(ctx.scene,6.8,-1.7,0.16,2.8,0x4d7d99);
+    }
+    TwinScene.label(ctx.scene,segNames[ws.id]||'产线',0,6.2,4.6,3.4);
+  })();
+  ctx.onFrame(t=>{
+    for(const d of flowDots){
+      const st=PointRegistry.deviceState(d.from);
+      const speed=st==='running'?0.14:st==='standby'?0.03:0;
+      const f=((t*speed+d.off)%1+1)%1;
+      d.mesh.position.set(d.x1+(d.x2-d.x1)*f,d.y,d.z);
+      d.mesh.visible=st!=='stopped'&&st!=='maintenance';
+    }
+  });
   // 设备点位面板
   const panel=document.getElementById('devicePanel'), list=document.getElementById('pointList');
   let current=null;
@@ -48,6 +107,7 @@
     document.getElementById('devName').textContent=devId+' '+(dev?dev.name:'');
     panel.classList.add('open'); renderPoints(); renderStateBar();
   }
+  document.getElementById('devExplode').onclick=()=>{if(current)location.href='device.html?ws='+ws.id+'&id='+current;};
   document.getElementById('devClose').onclick=()=>{panel.classList.remove('open');current=null;};
 
   // ---- 设备状态动画：运行才动，待机慢动，报警闪烁，停机/维护静止变灰 ----
@@ -70,7 +130,7 @@
     const parts={};
     ['_Agitator','_FillingHead','_Sealer','_CupDropper','_Rollers','_Belt','_DriveMotor',
      '_LowerArm','_UpperArm','_Wrist','_Gripper','_DriveWheels','_CasterWheels','_Beacon',
-     '_PumpSet','_Evaporator','_SlidingDoor'].forEach(suf=>{
+     '_PumpSet','_Evaporator','_SlidingDoor','_Motor','_Fan','_Pump','_AgitatorMotor','_Burner'].forEach(suf=>{
       const n=findNode(p.obj,suf); if(n)parts[suf]={n,y:n.position.y,ry:n.rotation.y,rz:n.rotation.z};});
     // 冷库蒸发器加风机扇叶（原模型无扇叶节点，程序化补，贴蒸发器正面）
     let fan=null;
@@ -106,7 +166,11 @@
       if(P._Wrist)P._Wrist.n.rotation.y=Math.sin(tt*1.8)*0.5;
       if(P._Gripper)P._Gripper.n.position.y=P._Gripper.y+Math.sin(tt*0.9+1.4)*0.12;
       if(P._PumpSet)P._PumpSet.n.position.y=P._PumpSet.y+Math.sin(tt*26)*0.012; // 泵组微振
-      if(a.fan)a.fan.rotation.z=-tt*9;                                     // 冷库风机
+      if(a.fan)a.fan.rotation.z=-tt*9;
+      if(P._Motor)P._Motor.n.rotation.x=tt*8;
+      if(P._Fan)P._Fan.n.rotation.y=tt*9;
+      if(P._Pump)P._Pump.n.position.y=P._Pump.y+Math.sin(tt*24)*0.01;
+      if(P._AgitatorMotor)P._AgitatorMotor.n.rotation.y=tt*3;                                     // 冷库风机
       if(a.id.startsWith('AGV')){                                          // AGV 固定小环线
         const r=st==='running'?1.35:0, ang=t*0.45+a.phase;
         a.obj.position.x=a.home.x+Math.cos(ang)*r;
@@ -158,8 +222,6 @@
   PerfPanel.mount(ctx);
   TwinScene.onPick(ctx,'deviceId',openDevice);
   PointRegistry.onUpdate(()=>{renderPoints();});
-  await DataLayer.start(PointRegistry,s=>{
-    badge.textContent=s.label; badge.className='badge'+(s.warn?' warn':'');});
   // 支持 ?device=FIL01 直达打开面板（联调/截图用）
   const pre=new URLSearchParams(location.search).get('device');
   if(pre&&PointRegistry.getDevice(pre))openDevice(pre);

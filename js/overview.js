@@ -50,15 +50,15 @@
   // ---- 地面分区：混凝土硬化 + 绿化带 ----
   band(0,0,108,70,0x7d858a,0.005);                       // 全厂硬化底
   band(0,-16,104,30,0x848d92,0.01);                      // 生产区混凝土
-  band(0,26.5,104,7,0x5d6b58,0.015);                     // 南侧绿化
-  band(-50,0,5,62,0x5d6b58,0.015); band(50,0,5,62,0x5d6b58,0.015);
-  band(0,-32.5,104,4,0x5d6b58,0.015);                    // 北侧绿化
+  band(0,26.5,104,7,0x4a6b45,0.015);                     // 南侧绿化
+  band(-50,0,5,62,0x4a6b45,0.015); band(50,0,5,62,0x4a6b45,0.015);
+  band(0,-32.5,104,4,0x4a6b45,0.015);                    // 北侧绿化
   for(let x=-48;x<=48;x+=8)band(x,-16,0.14,30,0x6d767c,0.02);   // 伸缩缝
   for(let z=-28;z<=-4;z+=8)band(0,z,104,0.14,0x6d767c,0.02);
 
   // ---- 环厂道路 + 标线 ----
   function road(x,z,w,d){
-    band(x,z,w,d,0x4c5358,0.03);
+    band(x,z,w,d,0x3a4046,0.03);
     const horiz=w>d, len=horiz?w:d;
     for(let t=-len/2+2;t<len/2-1;t+=4)
       band(horiz?x+t:x,horiz?z:z+t,horiz?2:0.22,horiz?0.22:2,0xd8d5c8,0.045);
@@ -102,6 +102,9 @@
     box(4.6,0.18,2.0,0x5d6d79,x-w/2+3.2+(doors-1)*2.7,4.15,z+d/2+1.0,{...g,rough:0.6,metal:0.4}); // 雨棚
     box(1.1,2.3,0.14,0x46545e,x+w/2-1.6,1.55,z+d/2+0.06,g);                    // 人员门
     box(2.4,0.16,1.2,0x5d6d79,x+w/2-1.6,2.85,z+d/2+0.6,g);
+    box(w*0.96,0.55,0.1,0x2e6da4,x,h-2.45,z+d/2+0.08,{...g,rough:0.5,metal:0.3}); // 蓝白厂房色带（公开工厂风格参考）
+    for(let i=0;i<Math.max(2,w/5|0);i++){const sx=x-w/2+3+i*(w-6)/Math.max(1,(w/5|0)-1||1); // 屋顶光伏（绿色工厂公开做法）
+      box(3.4,0.1,2.4,0x274b63,sx,h+1.25,z-d/4,{...g,rough:0.3,metal:0.5,rx:-0.32});}
     if(name)sign(name,x,h-0.55,z+d/2+0.12,Math.min(9,w*0.45));
     return body;
   }
@@ -115,13 +118,13 @@
   TwinScene.label(S,'成品冷库',32,12.2,-17,5.6);
   // 车间状态灯（汇总该车间设备状态：有报警红、有停机灰、有维护蓝、待机黄、全运行绿）
   const hallBeacons={};
-  [['fermentation',-6.5],['filling',17.5],['coldstore',40]].forEach(([id,bx])=>{
+  [['raw',-27],['fermentation',-6.5],['filling',17.5],['coldstore',40],['utility',-20]].forEach(([id,bx])=>{
     const m=new THREE.MeshStandardMaterial({color:0x52c41a,emissive:0x52c41a,emissiveIntensity:1,roughness:0.4});
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,3.4,8),
       new THREE.MeshStandardMaterial({color:0x59666f,roughness:0.6,metalness:0.5}));
-    pole.position.set(bx,1.7,-8.6); pole.castShadow=true; S.add(pole);
+    pole.position.set(bx,1.7,id==='utility'?11.2:-8.6); pole.castShadow=true; S.add(pole);
     const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.34,18,14),m);
-    lamp.position.set(bx,3.65,-8.6); lamp.userData.workshopId=id; S.add(lamp);
+    lamp.position.set(bx,3.65,id==='utility'?11.2:-8.6); lamp.userData.workshopId=id; S.add(lamp);
     hallBeacons[id]=m;
   });
   ctx.onFrame(t=>{
@@ -136,7 +139,7 @@
 
   // ---- 原料接收 + 奶仓群（西侧）----
   band(-38,-17,17,19,0x7a8389,0.025);
-  hall(-41,-23,11,7,5,'原料接收',null,{doors:1});
+  hall(-41,-23,11,7,5,'原料预处理','raw',{doors:1});
   [-34.5,-30.5].forEach((tx,i)=>{ [-19,-13.5].forEach(tz=>{                     // 不锈钢奶仓 x4
     cyl(1.7,1.7,7.5,0xb9c2c6,tx,4.15,tz,{rough:0.34,metal:0.92});
     cyl(0.25,1.7,1.1,0xaab4b9,tx,8.45,tz,{rough:0.34,metal:0.92});
@@ -144,10 +147,10 @@
     box(0.08,7.2,0.08,0x6e7a81,tx+1.85,3.9,tz,{metal:0.5});                    // 爬梯
     for(let k=0;k<9;k++)box(0.4,0.05,0.05,0x6e7a81,tx+1.85,0.8+k*0.8,tz,{cast:false});
   });});
-  TwinScene.label(S,'原料接收 · 奶仓',-36,11,-17,5.2);
+  TwinScene.label(S,'原料预处理 · 奶仓',-36,11,-17,5.2);
 
   // ---- CIP / 动力站（西南，就近供发酵灌装）----
-  hall(-30,5.5,17,9,5.5,'CIP · 动力站',null,{doors:2});
+  hall(-30,5.5,17,9,5.5,'CIP · 动力站','utility',{doors:2});
   [-37.5,-34.5].forEach(tx=>{                                                  // 冷却塔
     cyl(1.5,1.8,3.4,0x9aa6ac,tx,1.7,-1.5,{rough:0.7,metal:0.3});
     cyl(1.25,1.25,0.5,0x59666f,tx,3.65,-1.5,{rough:0.7,metal:0.3});});
@@ -163,25 +166,19 @@
   for(let r=0;r<2;r++)for(let i=0;i<8;i++){                                    // 停车位标线
     const px=14+i*3.1,pz=6.5+r*4.6;
     band(px,pz,0.14,4.2,0xd8d5c8,0.045); band(px+2.8,pz,0.14,4.2,0xd8d5c8,0.045);}
-  const carCols=[0x8d979d,0x5d6d79,0x707d86,0x9aa0a2,0x4d5b66];
-  [[15.4,6.5],[21.6,6.5],[27.8,11.1],[18.5,11.1],[33.9,6.5]].forEach(([cx,cz],i)=>{
-    box(1.8,0.55,4.1,carCols[i],cx,0.48,cz,{rough:0.45,metal:0.5});
-    box(1.65,0.5,2.1,0x33424e,cx,0.98,cz-0.15,{rough:0.3,metal:0.4});
-    [[-0.82,-1.35],[0.82,-1.35],[-0.82,1.35],[0.82,1.35]].forEach(([dx,dz])=>{
-      const w=cyl(0.34,0.34,0.24,0x2c3236,cx+dx,0.34,cz+dz,{rough:0.9}); w.rotation.z=Math.PI/2;});
-  });
   TwinScene.label(S,'办公 · 质检',30,9.4,6,5.0);
 
   // ---- 装卸区货车（冷库/灌装月台前）----
-  function truck(x,z,color){
-    box(2.5,2.7,7.6,0xd4d8d6,x,1.95,z,{rough:0.55,metal:0.3});                // 厢体
-    box(2.45,0.5,7.6,0xb9c0c2,x,3.5,z,{rough:0.55,metal:0.3});
-    box(2.4,1.9,2.1,color,x,1.35,z+4.55,{rough:0.5,metal:0.4});                // 驾驶室
-    box(2.2,0.8,0.1,0x2f3f4a,x,1.85,z+5.62,{rough:0.3,metal:0.4});
-    [[-1.15,-2.6],[1.15,-2.6],[-1.15,1.8],[1.15,1.8],[-1.15,4.6],[1.15,4.6]].forEach(([dx,dz])=>{
-      const w=cyl(0.52,0.52,0.36,0x2c3236,x+dx,0.52,z+dz,{rough:0.9}); w.rotation.z=Math.PI/2;});
-  }
-  truck(27.5,-4.6,0x5d6d79); truck(35,-4.6,0x707d86); truck(2.5,-4.6,0x66727e);
+  
+  // 车辆 GLB（Blender 参数化自建，真实比例/色彩）：货车装卸、汽车停车场
+  (async()=>{ try{ // 车辆异步并行加载，不阻塞卡片与数据
+    await Promise.all([
+      ...[[27.5,-4.6],[35,-4.6],[2.5,-4.6],[-18,14]].map(([x,z])=>
+        TwinScene.placeDevice(S,{id:'TRUCK',glb:'truck.glb',x,z,rotY:Math.PI/2})),
+      ...[[15.4,6.5],[18.5,11.1],[15.4,11.1],[40,11.1]].map(([x,z])=>
+        TwinScene.placeDevice(S,{id:'CAR',glb:'car.glb',x,z,rotY:Math.PI/2})),
+    ]);
+  }catch(e){console.warn('车辆模型加载失败',e);} })();
   // 托盘堆（装卸坪）
   [[20,-6],[21.4,-6],[20.7,-4.8],[-8,-6]].forEach(([px,pz])=>{
     box(1.3,0.16,1.3,0x9a7f56,px,0.12,pz,{rough:0.95});
@@ -220,6 +217,7 @@
   box(3.8,0.25,3.4,0x59666f,9.5,3.25,23.5);
   box(2.6,1.0,0.12,0x2f3f4a,9.5,1.95,21.95,{rough:0.3,metal:0.4});
   sign('酸奶工厂',-11,2.6,24.8,6.5);
+  sign('绿色智造 · 超洁净灌装 · 智能码垛',14,2.6,24.8,11,'#2f5d46'); // 公开风格参考，模拟布局非真实厂区
   // 路灯
   [[-36,10.6],[-12,10.6],[12,10.6],[36,10.6],[-36,-5.2],[20,-5.2]].forEach(([lx,lz])=>{
     cyl(0.09,0.12,5.6,0x59666f,lx,2.8,lz,{metal:0.6,seg:8});
@@ -227,15 +225,15 @@
   // 绿化树木/绿篱（低饱和）
   function tree(x,z,s=1){
     cyl(0.14*s,0.2*s,1.5*s,0x5c4a38,x,0.75*s,z,{rough:1,seg:8});
-    const c1=new THREE.Mesh(new THREE.SphereGeometry(1.25*s,12,10),mat(0x4d6049,1,0));
+    const c1=new THREE.Mesh(new THREE.SphereGeometry(1.25*s,12,10),mat(0x3f6b3a,1,0));
     c1.position.set(x,2.4*s,z);c1.castShadow=true;S.add(c1);
-    const c2=new THREE.Mesh(new THREE.SphereGeometry(0.9*s,12,10),mat(0x55684f,1,0));
+    const c2=new THREE.Mesh(new THREE.SphereGeometry(0.9*s,12,10),mat(0x4d7a44,1,0));
     c2.position.set(x+0.7*s,3.0*s,z+0.3*s);c2.castShadow=true;S.add(c2);
   }
   for(let x=-46;x<=46;x+=9.2){if(Math.abs(x)>8)tree(x,27.5,0.95+((x*7)%3)*0.12);}
   [-46,-46,46,46].forEach((x,i)=>tree(x,-24+i*14,1));
   for(let x=-40;x<=40;x+=10)tree(x,-32.3,0.9);
-  box(26,0.75,1.1,0x52634e,-24,0.4,22.8,{rough:1}); box(26,0.75,1.1,0x52634e,26,0.4,22.8,{rough:1});
+  box(26,0.75,1.1,0x40663c,-24,0.4,22.8,{rough:1}); box(26,0.75,1.1,0x40663c,26,0.4,22.8,{rough:1});
   // 工艺流向地贴箭头（原料→发酵→灌装→冷库）
   [[-27,-10.5],[-3.5,-10.5],[20,-10.5]].forEach(([ax,az])=>{
     band(ax,az,2.6,0.5,0xc39a2e,0.05);
@@ -255,7 +253,7 @@
     card.onclick=()=>location.href='workshop.html?id='+ws.id;
     cards.appendChild(card);
   }
-  const kpiPick={fermentation:'FER01.TT01',filling:'FIL01.QTY01',coldstore:'CLD01.TT01'};
+  const kpiPick={raw:'PAS01.TT_OUT',fermentation:'FER01.TT01',filling:'FIL01.QTY01',coldstore:'CLD01.TT01',utility:'BOI01.PRESS'};
   function refreshKpi(){
     for(const ws of WORKSHOPS){
       const p=PointRegistry.allPoints().find(p=>p.id===kpiPick[ws.id]);
@@ -276,7 +274,7 @@
   setInterval(refreshStates,1000);
   await DataLayer.start(PointRegistry,s=>{
     badge.textContent=s.label; badge.className='badge'+(s.warn?' warn':'');});
-  status.textContent='工艺流向：原料奶仓 → 发酵 → 灌装 → 冷库 → 装卸 · 3 个车间可点击进入'; refreshStates();
+  status.textContent='工艺流向：原料预处理 → 发酵 → 灌装包装 → 冷库物流 → 装卸，CIP/动力供全厂 · 5 个区域可点击进入'; refreshStates();
   window.__TEST__={page:'overview',workshops:WORKSHOPS.length,points:PointRegistry.allPoints().length,
     meshes:(()=>{let n=0;S.traverse(o=>{if(o.isMesh)n++;});return n;})()};
 })();

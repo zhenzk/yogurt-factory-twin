@@ -50,7 +50,7 @@ window.DataLayer = (function(){
     const pool=related.length?related:pts;
     let updated=0; const done=new Set();
     const apply=(point,v)=>{ try{
-      if(v!=null&&v!==''&&!isNaN(Number(v))){registry.setValue(point.pointId,Number(v),'live');updated++;done.add(point.pointId);}
+      if(v!=null&&v!==''&&!isNaN(Number(v))){registry.setValue(point.pointId,Number(v),String(payload).includes('"sim":true')?'mock':'live');updated++;done.add(point.pointId);}
     }catch(e){/* 异常字段跳过 */} };
     // 1) 每点位按 field 路径从整条消息截取（字段路径配置优先）
     for(const p of pool){
@@ -81,7 +81,8 @@ window.DataLayer = (function(){
   }
   function startMqtt(cfg, registry, onStatus){
     const m=cfg.mqtt||{}; stopped=false;
-    try{ ws=new WebSocket(m.url,'mqtt'); }catch(e){ return startMock(cfg,registry,onStatus,'MQTT 地址无效'); }
+    const url=(m.url||'').startsWith('/')?((location.protocol==='https:'?'wss://':'ws://')+location.host+m.url):m.url;
+    try{ ws=new WebSocket(url,'mqtt'); }catch(e){ return startMock(cfg,registry,onStatus,'MQTT 地址无效'); }
     ws.binaryType='arraybuffer';
     let buf=new Uint8Array(0), ping=null, opened=false;
     const fail=why=>{ if(!stopped){ try{ws.close()}catch(e){} startMock(cfg,registry,onStatus,why);} };
@@ -106,7 +107,7 @@ window.DataLayer = (function(){
         if(type===2){ // CONNACK
           if(body[1]!==0){ fail('MQTT 被拒绝 rc='+body[1]); return; }
           opened=true; clearTimeout(timeout);
-          onStatus({mode:'mqtt', label:'实时数据（MQTT）', warn:false});
+          onStatus({mode:'mqtt', label:m.simulated?'模拟MQTT持续发布（服务端模拟broker，非真实数据）':'实时数据（MQTT）', warn:!!m.simulated});
           const topic=(m.topicPrefix||'yogurt/factory')+'/#';
           ws.send(packet(0x82,[0,1,...encStr(topic),0]));
           ping=setInterval(()=>{try{ws.send(packet(0xC0,[]))}catch(e){}}, ((m.keepAliveSec||30)-5)*1000);
