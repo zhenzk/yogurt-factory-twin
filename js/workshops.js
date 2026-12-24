@@ -22,7 +22,7 @@ window.WORKSHOPS = [
   { id:'coldstore', name:'成品冷库', desc:'输送 → AGV 转运 → 成品冷库 2–6℃（产线连通）', color:0x5e6d78,
     devices:[
       {id:'CON01', glb:'conveyor.glb', points:'conveyor-points.json', x:-9, z:-3},
-      {id:'AGV01', glb:'agv.glb', points:'agv-points.json', x:-1, z:-3, rotY:Math.PI/2},
+      {id:'AGV01', glb:'agv.glb', points:'agv-points.json', x:-5.2, z:-0.6}, // 车道取货位，路线动画驱动
       {id:'CLD01', glb:'coldstore.glb', points:'coldstore-points.json', x:7, z:-3},
     ]},
   { id:'utility', name:'CIP · 动力站', desc:'CIP 清洗 + 锅炉蒸汽 + 空压 + 冷水（公用工程）', color:0x6b6f66,

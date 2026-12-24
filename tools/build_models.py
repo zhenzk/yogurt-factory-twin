@@ -23,8 +23,9 @@ YELLOW=lambda:mat("safety_yellow",(0.76,0.60,0.18),0.55,0.15)
 
 def clear():
     bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete()
-def part(name):
-    e=bpy.data.objects.new(name,None); bpy.context.collection.objects.link(e); return e
+def part(name,loc=(0,0,0)):
+    # 部件原点=旋转枢轴，子件坐标相对枢轴，避免动画绕地面原点公转
+    e=bpy.data.objects.new(name,None); e.location=loc; bpy.context.collection.objects.link(e); return e
 def add(parent,obj,material=None):
     if material: obj.data.materials.append(material)
     obj.parent=parent; return obj
@@ -84,8 +85,8 @@ export("pasteurizer.glb")
 
 # 均质 HOM01
 clear(); P=part("HOM01_Body"); box(P,"body",(0,0,0.95),(3.0,1.5,1.5),WHITE(),bevel=0.08); box(P,"stripe",(0,-0.77,1.35),(3.02,0.04,0.28),BLUE())
-P=part("HOM01_Motor"); cyl(P,"motor",(-0.7,0,2.05),0.48,1.7,BLUE(),(0,math.pi/2,0))
-for i in range(6): box(P,"fin",(-1.35+i*0.26,0,2.05),(0.06,1.05,1.05),BLUE())
+P=part("HOM01_Motor",(-0.7,0,2.05)); cyl(P,"motor",(0,0,0),0.48,1.7,BLUE(),(0,math.pi/2,0))
+for i in range(6): cyl(P,"fin",(-0.65+i*0.26,0,0),0.54,0.05,BLUE(),(0,math.pi/2,0))
 P=part("HOM01_PumpHead"); box(P,"head",(1.25,0,1.15),(0.7,1.1,1.1),STAINLESS(),bevel=0.05)
 for y in(-0.32,0,0.32): cyl(P,"plunger",(1.68,y,1.15),0.11,0.3,STEEL(),(0,math.pi/2,0))
 P=part("HOM01_GaugePanel"); box(P,"panel",(0.55,-0.8,1.65),(1.1,0.08,0.55),DARK())
@@ -94,7 +95,7 @@ P=part("HOM01_Piping"); cyl(P,"in",(1.25,-0.85,0.65),0.12,0.7,STAINLESS(),(math.
 export("homogenizer.glb")
 
 # 锅炉 BOI01
-clear(); P=part("BOI01_Shell"); cyl(P,"shell",(0,0,1.55),1.25,3.8,BLUE(),(0,math.pi/2,0),36)
+clear(); P=part("BOI01_Shell"); cyl(P,"shell",(0,0,1.55),1.25,3.8,mat("boiler_shell",(0.62,0.68,0.72),0.45,0.55),(0,math.pi/2,0),36)
 for x in(-1.2,0,1.2): torus(P,"rib",(x,0,1.55),1.26,0.05,STEEL(),(0,math.pi/2,0))
 P=part("BOI01_Burner"); box(P,"burner",(2.25,0,1.25),(0.8,1.0,1.1),ORANGE(),bevel=0.06); cyl(P,"fan",(2.7,0,1.25),0.34,0.25,DARK(),(0,math.pi/2,0))
 P=part("BOI01_Chimney"); cyl(P,"stack",(-1.3,0,4.2),0.34,3.2,STEEL()); cyl(P,"cap",(-1.3,0,5.85),0.42,0.18,DARK())
@@ -104,13 +105,14 @@ for x in(-1.3,1.3): box(P,"saddle",(x,0,0.35),(0.5,1.7,0.7),STEEL())
 export("boiler.glb")
 
 # 空压 AIR01
-clear(); P=part("AIR01_Body"); box(P,"body",(0,0,1.25),(3.2,1.6,2.1),GREEN(),bevel=0.1)
-for i in range(5): box(P,"vent",(-1.1+i*0.5,-0.82,1.55),(0.3,0.04,0.9),DARK())
-P=part("AIR01_Motor"); cyl(P,"motor",(0,0,2.62),0.42,1.6,STEEL(),(0,math.pi/2,0))
+clear(); P=part("AIR01_Body"); box(P,"body",(0,0,1.25),(3.2,1.6,2.1),mat("air_body",(0.36,0.44,0.42),0.5,0.25),bevel=0.1)
+for i in range(6): box(P,"vent",(-1.15,-0.805,0.85+i*0.22),(1.5,0.02,0.1),DARK(),bevel=0.005)
+P=part("AIR01_Motor",(0,0,2.62)); cyl(P,"motor",(0,0,0),0.42,1.6,STEEL(),(0,math.pi/2,0))
 P=part("AIR01_Tank"); cyl(P,"tank",(2.35,0,0.95),0.72,1.9,BLUE(),(0,0,0),28); cone(P,"top",(2.35,0,2.05),0.72,0.2,0.35,BLUE())
-P=part("AIR01_Fan"); cyl(P,"hub",(-1.65,0,1.45),0.16,0.18,DARK(),(0,math.pi/2,0))
+P=part("AIR01_Fan",(-1.68,0,1.45)); cyl(P,"hub",(0.03,0,0),0.16,0.18,DARK(),(0,math.pi/2,0))
+torus(P,"guard",(0,0,0),0.68,0.03,STEEL(),(0,math.pi/2,0))
 for i in range(3):
-    a=i*2*math.pi/3; box(P,"blade",(-1.72,math.cos(a)*0.42,1.45+math.sin(a)*0.42),(0.05,0.34,0.62),STEEL(),rot=(a,0,0))
+    a=i*2*math.pi/3; box(P,"blade",(-0.04,math.cos(a)*0.4,math.sin(a)*0.4),(0.04,0.3,0.58),STEEL(),rot=(a,0,0))
 P=part("AIR01_Panel"); box(P,"panel",(1.15,-0.83,1.7),(0.75,0.05,0.55),DARK()); box(P,"screen",(1.15,-0.87,1.75),(0.5,0.03,0.32),GLASS())
 export("aircompressor.glb")
 
@@ -118,11 +120,11 @@ export("aircompressor.glb")
 clear(); P=part("CHL01_Frame"); box(P,"base",(0,0,0.3),(3.8,1.9,0.25),STEEL()); box(P,"body",(0,0,1.15),(3.6,1.75,1.45),WHITE(),bevel=0.06); box(P,"stripe",(0,-0.9,1.45),(3.62,0.04,0.3),BLUE())
 P=part("CHL01_Compressor")
 for x in(-1.0,0.1,1.2): cyl(P,"comp",(x,0.45,2.25),0.34,0.85,DARK())
-P=part("CHL01_Fan")
-for x in(-0.95,0.95):
-    torus(P,"ring",(x,-0.45,2.02),0.52,0.05,STEEL())
+for fname,fx in (("CHL01_Fan",-0.95),("CHL01_Fan2",0.95)):
+    P=part(fname,(fx,-0.45,2.02))
+    torus(P,"ring",(0,0,0),0.52,0.05,STEEL())
     for i in range(3):
-        a=i*2*math.pi/3; box(P,"blade",(x+math.cos(a)*0.27,-0.45+math.sin(a)*0.27,2.04),(0.52,0.2,0.04),STEEL(),rot=(0,0,a))
+        a=i*2*math.pi/3; box(P,"blade",(math.cos(a)*0.27,math.sin(a)*0.27,0.02),(0.52,0.2,0.04),STEEL(),rot=(0,0,a))
 P=part("CHL01_Evaporator"); cyl(P,"evap",(0,-1.25,0.8),0.42,3.0,STAINLESS(),(0,math.pi/2,0))
 P=part("CHL01_Panel"); box(P,"panel",(1.55,-0.92,1.25),(0.7,0.05,0.6),DARK()); box(P,"screen",(1.55,-0.96,1.32),(0.48,0.03,0.36),GLASS())
 export("chiller.glb")
