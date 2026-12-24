@@ -14,7 +14,11 @@
 API：
     GET  /api/health      健康检查
     GET  /api/bindings    读点位绑定（首次自动建表并导入 config/bindings.json）
-    PUT  /api/bindings    保存点位绑定（整表替换，事务）
+    PUT  /api/bindings    保存点位绑定（整表替换，事务；仅备份恢复用）
+    POST /api/bindings    新增单条绑定（校验必填/点位ID不重复）
+    PUT  /api/bindings/<id>    保存单条绑定
+    DELETE /api/bindings/<id>  删除单条绑定
+    POST /api/bindings/batch   批量启用/禁用/改数据源 {ids,action,sourceType}
     GET  /api/datasource  读数据源配置（首次导入 config/datasource.json）
     PUT  /api/datasource  保存数据源配置
     POST /api/reset       恢复默认（从 config/*.json 重新导入）
@@ -42,6 +46,7 @@ FIELDS = [
     ("unit", "unit"), ("min", "min_value"), ("max", "max_value"),
     ("sourceType", "source_type"), ("topic", "topic"), ("field", "field"),
     ("alias", "alias"), ("iotdbPath", "iotdb_path"), ("behavior", "behavior"),
+    ("enabled", "enabled"),
 ]
 
 
@@ -64,8 +69,11 @@ def init_db():
                  point_id TEXT, name TEXT, unit TEXT,
                  min_value REAL, max_value REAL,
                  source_type TEXT, topic TEXT, field TEXT, alias TEXT,
-                 iotdb_path TEXT, behavior TEXT, sort INTEGER DEFAULT 0)"""
+                 iotdb_path TEXT, behavior TEXT, enabled INTEGER DEFAULT 1, sort INTEGER DEFAULT 0)"""
         )
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(bindings)")]
+        if "enabled" not in cols:  # 旧库迁移：补启用字段，存量默认启用
+            conn.execute("ALTER TABLE bindings ADD COLUMN enabled INTEGER DEFAULT 1")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT, updated_at TEXT)"
         )
@@ -104,6 +112,8 @@ def insert_bindings(conn, rows):
             v = r.get(js_key)
             if js_key in ("min", "max"):
                 v = None if v in (None, "") else float(v)
+            if js_key == "enabled":
+                v = 0 if v in (0, False, "0") else 1
             vals.append(v)
         data.append((*vals, i))
     conn.executemany(sql, data)
@@ -114,7 +124,7 @@ def read_bindings():
         rows = conn.execute("SELECT * FROM bindings ORDER BY sort, id").fetchall()
     out = []
     for r in rows:
-        item = {}
+        item = {"id": r["id"]}
         for js_key, col in FIELDS:
             v = r[col]
             if js_key in ("min", "max") and v is not None:
@@ -131,6 +141,107 @@ def write_bindings(rows):
         conn.execute("DELETE FROM bindings")
         insert_bindings(conn, rows)
     return len(rows)
+
+
+REQUIRED = [("workshop", "车间"), ("deviceId", "设备ID"), ("modelNode", "模型节点"),
+            ("pointId", "点位ID"), ("name", "名称")]
+
+
+def validate_binding(row, conn, exclude_id=None, original_point_id=None):
+    """单行校验：必填、枚举、量程、点位ID防重复（存量历史重复行未改ID时不误伤）。"""
+    if not isinstance(row, dict):
+        raise ValueError("绑定必须是对象")
+    for key, label in REQUIRED:
+        if not str(row.get(key) or "").strip():
+            raise ValueError(f"{label}不能为空")
+    if row.get("sourceType") not in ("mqtt", "iotdb"):
+        raise ValueError("数据源必须是 mqtt 或 iotdb")
+    if row.get("behavior") not in ("value", "status-color", "alarm"):
+        raise ValueError("行为必须是 value/status-color/alarm")
+    if row["sourceType"] == "mqtt" and not str(row.get("topic") or "").strip():
+        raise ValueError("MQTT 数据源必须填 topic")
+    if row["sourceType"] == "iotdb" and not str(row.get("iotdbPath") or "").strip():
+        raise ValueError("IoTDB 数据源必须填 IoTDB 路径")
+    lo, hi = row.get("min"), row.get("max")
+    for v, label in ((lo, "下限"), (hi, "上限")):
+        if v not in (None, ""):
+            try:
+                float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f"{label}必须是数字")
+    if lo not in (None, "") and hi not in (None, "") and float(lo) > float(hi):
+        raise ValueError("下限不能大于上限")
+    pid = str(row["pointId"]).strip()
+    if pid != original_point_id:  # 新增或改了点位ID才查重复
+        q = "SELECT COUNT(*) FROM bindings WHERE point_id=?"
+        args = [pid]
+        if exclude_id is not None:
+            q += " AND id<>?"
+            args.append(exclude_id)
+        if conn.execute(q, args).fetchone()[0]:
+            raise ValueError(f"点位ID已存在：{pid}，请换一个")
+
+
+def row_values(row):
+    vals = []
+    for js_key, _ in FIELDS:
+        v = row.get(js_key)
+        if js_key in ("min", "max"):
+            v = None if v in (None, "") else float(v)
+        elif js_key == "enabled":
+            v = 0 if v in (0, False, "0") else 1
+        elif isinstance(v, str):
+            v = v.strip()
+        vals.append(v)
+    return vals
+
+
+def create_binding(row):
+    with connect() as conn:
+        validate_binding(row, conn)
+        cols = [c for _, c in FIELDS]
+        sort = conn.execute("SELECT COALESCE(MAX(sort),-1)+1 FROM bindings").fetchone()[0]
+        cur = conn.execute(
+            f"INSERT INTO bindings({','.join(cols)},sort) VALUES({','.join('?' * len(cols))},?)",
+            (*row_values(row), sort))
+        return cur.lastrowid
+
+
+def update_binding(bid, row):
+    with connect() as conn:
+        old = conn.execute("SELECT point_id FROM bindings WHERE id=?", (bid,)).fetchone()
+        if not old:
+            raise LookupError("绑定不存在，可能已被删除")
+        validate_binding(row, conn, exclude_id=bid, original_point_id=old[0])
+        cols = [c for _, c in FIELDS]
+        conn.execute(f"UPDATE bindings SET {','.join(c + '=?' for c in cols)} WHERE id=?",
+                     (*row_values(row), bid))
+
+
+def delete_binding(bid):
+    with connect() as conn:
+        cur = conn.execute("DELETE FROM bindings WHERE id=?", (bid,))
+        if cur.rowcount == 0:
+            raise LookupError("绑定不存在，可能已被删除")
+
+
+def batch_bindings(ids, action, source_type=None):
+    ids = [int(i) for i in ids if str(i).isdigit()]
+    if not ids:
+        raise ValueError("未选择已保存的绑定")
+    with connect() as conn:
+        marks = ",".join("?" * len(ids))
+        if action in ("enable", "disable"):
+            cur = conn.execute(f"UPDATE bindings SET enabled=? WHERE id IN ({marks})",
+                               (1 if action == "enable" else 0, *ids))
+        elif action == "source":
+            if source_type not in ("mqtt", "iotdb"):
+                raise ValueError("数据源必须是 mqtt 或 iotdb")
+            cur = conn.execute(f"UPDATE bindings SET source_type=? WHERE id IN ({marks})",
+                               (source_type, *ids))
+        else:
+            raise ValueError("未知批量操作")
+        return cur.rowcount
 
 
 def read_datasource():
@@ -199,22 +310,50 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/bindings":
                 n = write_bindings(body.get("bindings", body if isinstance(body, list) else []))
                 return self.send_json({"ok": True, "source": "sqlite", "count": n})
+            if path.startswith("/api/bindings/"):
+                bid = int(path.rsplit("/", 1)[1])
+                update_binding(bid, body.get("binding", body))
+                return self.send_json({"ok": True, "source": "sqlite", "id": bid})
             if path == "/api/datasource":
                 write_datasource(body)
                 return self.send_json({"ok": True, "source": "sqlite"})
             return self.send_json({"ok": False, "error": "unknown api"}, 404)
+        except LookupError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 404)
+        except Exception as e:
+            return self.send_json({"ok": False, "error": str(e)}, 400)
+
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        try:
+            if path.startswith("/api/bindings/"):
+                bid = int(path.rsplit("/", 1)[1])
+                delete_binding(bid)
+                return self.send_json({"ok": True, "source": "sqlite", "id": bid})
+            return self.send_json({"ok": False, "error": "unknown api"}, 404)
+        except LookupError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 404)
         except Exception as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
 
     def do_POST(self):
         path = urlparse(self.path).path
         try:
+            body = self.read_body_json() if path.startswith("/api/bindings") else {}
+            if path == "/api/bindings":
+                bid = create_binding(body.get("binding", body))
+                return self.send_json({"ok": True, "source": "sqlite", "id": bid}, 201)
+            if path == "/api/bindings/batch":
+                n = batch_bindings(body.get("ids", []), body.get("action"), body.get("sourceType"))
+                return self.send_json({"ok": True, "source": "sqlite", "count": n})
             if path == "/api/reset":
                 rows = load_json_file(ROOT / "config" / "bindings.json", {}).get("bindings", [])
                 n = write_bindings(rows)
                 write_datasource(load_json_file(ROOT / "config" / "datasource.json", {"mode": "mock"}))
                 return self.send_json({"ok": True, "source": "sqlite", "count": n})
             return self.send_json({"ok": False, "error": "unknown api"}, 404)
+        except ValueError as e:
+            return self.send_json({"ok": False, "error": str(e)}, 400)
         except Exception as e:
             return self.send_json({"ok": False, "error": str(e)}, 500)
 
@@ -227,8 +366,6 @@ class Handler(BaseHTTPRequestHandler):
         # 数据库与后端源码不对外提供下载
         if target.suffix in (".db", ".db-wal", ".db-shm", ".py", ".pyc") or "data" in target.relative_to(ROOT).parts:
             return self.send_json({"ok": False, "error": "forbidden"}, 403)
-        if target.is_dir():
-            target = target / "index.html"
         # GLB 在仓库中以 .glb.b64 文本存放（连接器只支持 UTF-8），此处解码返回二进制
         if target.suffix == ".glb" and not target.is_file():
             b64 = target.with_suffix(".glb.b64")
@@ -241,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(data)
                 return
+        if target.is_dir():
+            target = target / "index.html"
         if not target.is_file():
             self.send_response(404)
             self.end_headers()

@@ -23,7 +23,7 @@ window.PointRegistry = (function(){
     const bindings=await loadBindings();
     for(const dev of ws.devices){
       if(devices.has(dev.id))continue;
-      const rows=bindings.filter(b=>b.deviceId===dev.id);
+      const rows=bindings.filter(b=>b.deviceId===dev.id&&b.enabled!==0&&b.enabled!==false); // 后台禁用点位不进车间页
       const points=new Map();
       for(const b of rows) points.set(b.pointId,{...b,id:b.pointId,value:null,ts:0,quality:'mock',trend:[]});
       devices.set(dev.id,{id:dev.id,name:rows[0]?.deviceName||dev.id,workshopId:ws.id,points});
