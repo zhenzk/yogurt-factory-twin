@@ -43,6 +43,8 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
+START_TIME = time.time()
+VERSION = "1.1.0"
 DB_PATH = ROOT / "data" / "twin.db"
 
 # 前端 camelCase 字段 <-> 数据库列名
@@ -379,6 +381,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Referrer-Policy", "no-referrer")
         self.end_headers()
         self.wfile.write(body)
 
@@ -394,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/health":
                 with connect() as conn:
                     n = conn.execute("SELECT COUNT(*) FROM bindings").fetchone()[0]
-                return self.send_json({"ok": True, "db": str(DB_PATH), "bindings": n})
+                return self.send_json({"ok": True, "version": VERSION, "uptimeSec": int(time.time()-START_TIME), "bindings": n})
             if path == "/api/bindings":
                 rows = read_bindings()
                 return self.send_json({"version": 1, "source": "sqlite",

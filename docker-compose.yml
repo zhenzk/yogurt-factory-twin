@@ -1,0 +1,10 @@
+services:
+  twin:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["twin-data:/app/data"]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+volumes:
+  twin-data:
