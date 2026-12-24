@@ -1,6 +1,6 @@
 // 工厂总览：按酸奶工厂工艺流向排布的模拟厂区（非真实厂区布局）。
 // 原料接收/奶仓 → 发酵 → 灌装 → 成品冷库 → 装卸发货；CIP/动力站就近供发酵灌装，
-// 环厂道路、围墙大门、停车与绿化按真实厂区习惯。点击车间建筑或卡片进入车间页。
+// 环厂道路、围墙大门、停车与绿化按真实厂区习惯。点击车间悬浮框或建筑进入车间页。
 (async function(){
   const badge=document.getElementById('dataBadge'), status=document.getElementById('status');
   const ctx=TwinScene.create(document.getElementById('app'),
@@ -113,9 +113,6 @@
   hall(-15,-17,20,15,7.5,'发酵车间','fermentation',{doors:2});
   hall(8,-17,22,15,7.5,'灌装车间','filling',{doors:3});
   hall(32,-17,18,15,8.5,'成品冷库 2–6℃','coldstore',{doors:3});
-  TwinScene.label(S,'发酵车间',-15,11.2,-17,5.6);
-  TwinScene.label(S,'灌装车间',8,11.2,-17,5.6);
-  TwinScene.label(S,'成品冷库',32,12.2,-17,5.6);
   // 车间状态灯（汇总该车间设备状态：有报警红、有停机灰、有维护蓝、待机黄、全运行绿）
   const hallBeacons={};
   [['raw',-27],['fermentation',-6.5],['filling',17.5],['coldstore',40],['utility',-20]].forEach(([id,bx])=>{
@@ -130,10 +127,41 @@
   ctx.onFrame(t=>{
     for(const ws of WORKSHOPS){
       const sum=PointRegistry.workshopSummary(ws.id);
-      const st=sum.alarm?'alarm':sum.maintenance?'maintenance':sum.stopped?'stopped':sum.standby?'standby':'running';
+      const st=sum.alarm?'alarm':sum.running?'running':sum.maintenance?'maintenance':sum.standby?'standby':'stopped';
       const meta=PointRegistry.STATES[st], m=hallBeacons[ws.id];
       m.color.set(meta.color); m.emissive.set(meta.color);
       m.emissiveIntensity=st==='alarm'?(Math.sin(t*7)>0?1.8:0.2):1;
+    }
+  });
+
+
+  // ---- 问题指示箭头：报警红/待机黄，上下跳动指向车间 + 屋顶脉冲圈 ----
+  const WS_ANCHOR={raw:[-36,12.6,-17],fermentation:[-15,12.9,-17],filling:[8,12.9,-17],
+    coldstore:[32,13.9,-17],utility:[-30,10.6,5.5]};
+  const wsArrows={};
+  for(const ws of WORKSHOPS){
+    const [ax,ay,az]=WS_ANCHOR[ws.id];
+    const g=new THREE.Group(); g.position.set(ax,ay-1.6,az); g.visible=false;
+    const m=new THREE.MeshStandardMaterial({color:0xff4d4f,emissive:0xff4d4f,emissiveIntensity:0.9,roughness:0.4,transparent:true,opacity:0.95});
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(1.55,3.4,20),m);
+    cone.rotation.z=Math.PI; cone.position.y=0; g.add(cone);           // 锥尖朝下指向车间
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.55,2.2,14),m);
+    shaft.position.y=2.7; g.add(shaft);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(2.6,3.3,40),
+      new THREE.MeshBasicMaterial({color:0xff4d4f,transparent:true,opacity:0.75,side:THREE.DoubleSide,depthWrite:false}));
+    ring.rotation.x=-Math.PI/2; ring.position.set(ax,ay-3.4,az); ring.visible=false; S.add(ring);
+    S.add(g); wsArrows[ws.id]={g,m,ring,baseY:ay-1.6,sev:null};
+  }
+  function wsSeverity(wsId){ // 报警优先；无运行且有待机才算待机问题，避免个别待机满屏黄箭头
+    const sum=PointRegistry.workshopSummary(wsId);
+    return {sum,sev:sum.alarm?'alarm':(!sum.running&&sum.standby)?'standby':null};
+  }
+  ctx.onFrame(t=>{
+    for(const ws of WORKSHOPS){
+      const a=wsArrows[ws.id]; if(!a.sev){a.g.visible=false;a.ring.visible=false;continue;}
+      a.g.visible=true; a.ring.visible=true;
+      a.g.position.y=a.baseY+Math.sin(t*4.2)*0.55;                       // 箭头上下跳动
+      const k=(t*0.9)%1; a.ring.scale.setScalar(1+k*1.6); a.ring.material.opacity=0.75*(1-k); // 脉冲扩散
     }
   });
 
@@ -147,7 +175,6 @@
     box(0.08,7.2,0.08,0x6e7a81,tx+1.85,3.9,tz,{metal:0.5});                    // 爬梯
     for(let k=0;k<9;k++)box(0.4,0.05,0.05,0x6e7a81,tx+1.85,0.8+k*0.8,tz,{cast:false});
   });});
-  TwinScene.label(S,'原料预处理 · 奶仓',-36,11,-17,5.2);
 
   // ---- CIP / 动力站（西南，就近供发酵灌装）----
   hall(-30,5.5,17,9,5.5,'CIP · 动力站','utility',{doors:2});
@@ -159,14 +186,12 @@
   [-24,-20.8].forEach(tx=>{                                                    // 卧式储罐
     const t=cyl(1.15,1.15,4.6,0xaab4b9,tx,1.5,8.6,{rough:0.4,metal:0.8}); t.rotation.z=Math.PI/2;
     box(0.5,0.7,1.6,0x6e7a81,tx-1.4,0.35,8.6); box(0.5,0.7,1.6,0x6e7a81,tx+1.4,0.35,8.6);});
-  TwinScene.label(S,'CIP · 动力站',-30,8.6,5.5,5.2);
 
   // ---- 办公质检楼（东南）+ 停车场 ----
   hall(30,6,16,8,6,'办公 · 质检',null,{doors:1});
   for(let r=0;r<2;r++)for(let i=0;i<8;i++){                                    // 停车位标线
     const px=14+i*3.1,pz=6.5+r*4.6;
     band(px,pz,0.14,4.2,0xd8d5c8,0.045); band(px+2.8,pz,0.14,4.2,0xd8d5c8,0.045);}
-  TwinScene.label(S,'办公 · 质检',30,9.4,6,5.0);
 
   // ---- 装卸区货车（冷库/灌装月台前）----
   
@@ -242,39 +267,72 @@
 
   PerfPanel.mount(ctx);
   TwinScene.onPick(ctx,'workshopId',id=>location.href='workshop.html?id='+id);
-  // 卡片 + 注册表 + 数据
-  const cards=document.getElementById('cards');
+  // 悬浮框 + 报警条 + 注册表 + 数据（替代右侧卡片栏）
+  const floatBox=document.getElementById('floatLabels'), alarmBar=document.getElementById('alarmBar');
+  const floatEls={};
   for(const ws of WORKSHOPS){
     await PointRegistry.loadWorkshop(ws);
-    const card=document.createElement('div'); card.className='card';
-    card.innerHTML=`<h3>${ws.name}</h3><p>${ws.desc}</p><p>设备 ${ws.devices.length} 台 · 点位 ${
-      ws.devices.reduce((a,d)=>a+(PointRegistry.getDevice(d.id)?.points.size||0),0)} 个</p>
-      <p class="kpi" id="kpi-${ws.id}">--</p><p id="kpil-${ws.id}"></p><p id="state-${ws.id}" style="font-size:12px"></p>`;
-    card.onclick=()=>location.href='workshop.html?id='+ws.id;
-    cards.appendChild(card);
+    const el=document.createElement('div'); el.className='float-label'; el.id='float-'+ws.id;
+    el.title='点击进入'+ws.name;
+    el.innerHTML=`<span class="dot"></span><span class="nm">${ws.name}</span><span class="alm"></span><br><span class="kpi">--</span><div class="arrow"></div>`;
+    el.onclick=()=>location.href='workshop.html?id='+ws.id;
+    floatBox.appendChild(el); floatEls[ws.id]=el;
   }
-  const kpiPick={raw:'PAS01.TT_OUT',fermentation:'FER01.TT01',filling:'FIL01.QTY01',coldstore:'CLD01.TT01',utility:'BOI01.PRESS'};
-  function refreshKpi(){
+  const kpiPick={raw:['PAS01.TT_OUT','杀菌出口'],fermentation:['FER01.TT01','罐温'],
+    filling:['FIL01.QTY01','检重合格率'],coldstore:['CLD01.TT01','库温'],utility:['BOI01.PRESS','蒸汽压力']};
+  function refreshFloats(){
+    const problems=[];
     for(const ws of WORKSHOPS){
-      const p=PointRegistry.allPoints().find(p=>p.id===kpiPick[ws.id]);
-      if(p&&p.value!=null){
-        document.getElementById('kpi-'+ws.id).textContent=p.value+' '+p.unit;
-        document.getElementById('kpil-'+ws.id).textContent=p.name+'（'+(p.quality==='mock'?'模拟':'实时')+'）';
-      }
+      const el=floatEls[ws.id], {sum,sev}=wsSeverity(ws.id);
+      const st=sev||(sum.running?'running':sum.maintenance?'maintenance':'stopped');
+      el.classList.toggle('alarm',sev==='alarm');
+      el.classList.toggle('standby',sev==='standby');
+      el.querySelector('.dot').style.background=PointRegistry.STATES[st].color;
+      el.querySelector('.alm').textContent=sum.alarm?('报警 '+sum.alarm):'';
+      const [pid,short]=kpiPick[ws.id];
+      const p=PointRegistry.allPoints().find(p=>p.id===pid);
+      el.querySelector('.kpi').textContent=(p&&p.value!=null)
+        ? short+' '+p.value+' '+p.unit+' · 运行'+sum.running+'/'+ws.devices.length
+        : '运行'+sum.running+'/'+ws.devices.length;
+      const a=wsArrows[ws.id]; a.sev=sev;
+      if(sev){ const c=sev==='alarm'?0xff4d4f:0xfaad14;
+        a.m.color.set(c); a.m.emissive.set(c); a.ring.material.color.set(c); }
+      if(sev==='alarm')problems.push(ws);
     }
+    if(problems.length){
+      alarmBar.hidden=false;
+      alarmBar.innerHTML='<span>⚠ '+problems.map(w=>w.name+'报警').join('、')+'</span>'+
+        problems.map(w=>`<button type="button" data-ws="${w.id}">直达${w.name}</button>`).join('');
+      alarmBar.querySelectorAll('button').forEach(b=>b.onclick=()=>location.href='workshop.html?id='+b.dataset.ws);
+    }else alarmBar.hidden=true;
   }
-  function refreshStates(){
+  // 悬浮框跟随3D锚点投影（旋转/缩放时贴住车间上方）
+  const appEl=document.getElementById('app'), projV=new THREE.Vector3();
+  ctx.onFrame(()=>{
     for(const ws of WORKSHOPS){
-      const sum=PointRegistry.workshopSummary(ws.id), el=document.getElementById('state-'+ws.id);
-      if(el)el.innerHTML=Object.entries(PointRegistry.STATES).filter(([k])=>sum[k])
-        .map(([k,m])=>`<span style="display:inline-block;margin-right:8px"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${m.color};margin-right:3px"></span>${m.label} ${sum[k]}</span>`).join('');
+      const [ax,ay,az]=WS_ANCHOR[ws.id];
+      projV.set(ax,ay,az).project(ctx.camera);
+      const el=floatEls[ws.id];
+      if(projV.z>1||projV.z<-1){el.style.display='none';continue;}
+      el.style.display='';
+      el.style.left=((projV.x*0.5+0.5)*appEl.clientWidth)+'px';
+      el.style.top=((-projV.y*0.5+0.5)*appEl.clientHeight)+'px';
     }
-  }
-  PointRegistry.onUpdate(()=>{refreshKpi();refreshStates();});
-  setInterval(refreshStates,1000);
+  });
+  // 模拟演示报警：手动覆盖灌装机状态（不写库），再点恢复；?demo=alarm 直达演示
+  const demoBtn=document.getElementById('demoAlarm'); let demoOn=false;
+  function setDemo(on){ demoOn=on;
+    PointRegistry.setStateOverride('FIL01',on?'alarm':null);
+    demoBtn.classList.toggle('on',on);
+    demoBtn.textContent=on?'取消演示报警':'演示报警（灌装车间）';
+    refreshFloats(); }
+  demoBtn.onclick=()=>setDemo(!demoOn);
+  if(new URLSearchParams(location.search).get('demo')==='alarm')setDemo(true);
+  PointRegistry.onUpdate(refreshFloats);
+  setInterval(refreshFloats,1000);
   await DataLayer.start(PointRegistry,s=>{
     badge.textContent=s.label; badge.className='badge'+(s.warn?' warn':'');});
-  status.textContent='工艺流向：原料预处理 → 发酵 → 灌装包装 → 冷库物流 → 装卸，CIP/动力供全厂 · 5 个区域可点击进入'; refreshStates();
+  status.textContent='工艺流向：原料预处理 → 发酵 → 灌装包装 → 冷库物流 → 装卸，CIP/动力供全厂 · 5 个区域可点击进入'; refreshFloats();
   window.__TEST__={page:'overview',workshops:WORKSHOPS.length,points:PointRegistry.allPoints().length,
     meshes:(()=>{let n=0;S.traverse(o=>{if(o.isMesh)n++;});return n;})()};
 })();

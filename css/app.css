@@ -6,10 +6,6 @@ header h1{font-size:16px;margin:0;font-weight:600}header a{color:#9fc3d8;text-de
 #app{position:relative;height:calc(100vh - 52px)}#app canvas{display:block}
 .panel{position:absolute;left:14px;top:14px;z-index:10;background:rgba(23,36,46,.94);color:#dde5ea;border:1px solid #3c4a55;border-top:3px solid #4d7d99;border-radius:4px;padding:12px 14px;max-width:340px;font-size:13px;line-height:1.6}
 .panel h2{margin:0 0 6px;font-size:15px}.panel .sub{color:#9fb2bf;font-size:12px}
-.cards{position:absolute;right:14px;top:14px;z-index:10;display:flex;flex-direction:column;gap:10px;width:250px;max-height:calc(100vh - 90px);overflow:auto}
-.card{background:#fff;border:1px solid #d4dde2;border-radius:4px;padding:12px 14px;cursor:pointer}
-.card:hover{border-color:#4d7d99}.card h3{margin:0 0 4px;font-size:14px}.card p{margin:0;color:#5b6b76;font-size:12px;line-height:1.6}
-.card .kpi{font-size:20px;color:#17242e;font-weight:600}
 #devicePanel{position:absolute;right:14px;top:14px;bottom:14px;z-index:10;width:320px;background:#fff;border:1px solid #d4dde2;border-radius:4px;display:none;flex-direction:column}
 #devicePanel.open{display:flex}
 #devicePanel .head{padding:12px 14px;border-bottom:1px solid #e3e9ed;display:flex;justify-content:space-between;align-items:center}
@@ -19,3 +15,33 @@ header h1{font-size:16px;margin:0;font-weight:600}header a{color:#9fc3d8;text-de
 .pt .nm{color:#41525e}.pt .vl{font-variant-numeric:tabular-nums;font-weight:600}
 .pt.alarm .vl{color:#b3261e}
 .hint{position:absolute;left:14px;bottom:14px;z-index:10;background:rgba(23,36,46,.85);color:#c8d6df;font-size:12px;padding:6px 10px;border-radius:3px}
+
+/* 总览：车间悬浮框 + 报警条（替代右侧卡片栏） */
+#floatLabels{position:absolute;inset:0;z-index:9;pointer-events:none;overflow:hidden}
+.float-label{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+ background:rgba(23,36,46,.92);color:#e8eef2;border:1px solid #4d7d99;border-radius:4px;
+ padding:5px 9px 6px;font-size:12px;line-height:1.45;white-space:nowrap;text-align:center;
+ box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.float-label:hover{border-color:#9fc3d8;background:rgba(31,50,64,.96)}
+.float-label .nm{font-weight:600;font-size:13px}
+.float-label .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+.float-label .kpi{color:#bcd2df;font-variant-numeric:tabular-nums}
+.float-label .alm{display:none;background:#b3261e;color:#fff;border-radius:8px;padding:0 6px;margin-left:5px;font-size:11px}
+.float-label.alarm{border-color:#ff4d4f;animation:floatPulse 1s ease-in-out infinite}
+.float-label.alarm .alm{display:inline-block}
+.float-label.standby{border-color:#faad14}
+.float-label .arrow{display:none;width:0;height:0;margin:3px auto -13px;
+ border-left:8px solid transparent;border-right:8px solid transparent;border-top:12px solid #ff4d4f;
+ animation:arrowBounce .7s ease-in-out infinite alternate}
+.float-label.alarm .arrow,.float-label.standby .arrow{display:block}
+.float-label.standby .arrow{border-top-color:#faad14}
+@keyframes arrowBounce{from{transform:translateY(0)}to{transform:translateY(5px)}}
+@keyframes floatPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,77,79,.55)}50%{box-shadow:0 0 0 9px rgba(255,77,79,0)}}
+.alarm-bar{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:11;
+ display:flex;gap:8px;align-items:center;background:rgba(140,24,20,.95);color:#fff;
+ border:1px solid #ff7875;border-radius:4px;padding:7px 12px;font-size:13px;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.alarm-bar[hidden]{display:none}
+.alarm-bar button{background:#fff;color:#a8071a;border:0;border-radius:3px;padding:3px 10px;cursor:pointer;font-size:12px;font-weight:600}
+.alarm-bar button:hover{background:#ffe7e6}
+.demo-btn{margin-top:8px;background:transparent;color:#ecd9a0;border:1px solid #c39a2e;border-radius:3px;padding:3px 10px;cursor:pointer;font-size:12px}
+.demo-btn.on{background:#b3261e;color:#fff;border-color:#ff7875}

@@ -5,9 +5,9 @@
 <header><h1>酸奶工厂 3D 数字孪生</h1><span>工厂总览</span><span class="spacer"></span>
 <a href="admin.html">点位后台</a><span class="badge warn" id="dataBadge">数据连接中…</span></header>
 <div id="app">
-<div class="panel"><h2>工厂总览</h2><div class="sub">先看全厂，再点车间建筑或右侧卡片进入。模拟布局（非真实厂区）：原料奶仓 → 发酵 → 灌装 → 冷库 → 装卸，CIP/动力站就近供应。</div>
-<div id="status">加载中…</div></div>
-<div class="cards" id="cards"></div>
+<div class="panel"><h2>工厂总览</h2><div class="sub">先看全厂，点车间悬浮框或建筑进入；有问题车间上方箭头指示。模拟布局（非真实厂区）：原料奶仓 → 发酵 → 灌装 → 冷库 → 装卸，CIP/动力站就近供应。</div>
+<div id="status">加载中…</div><button id="demoAlarm" class="demo-btn" type="button">演示报警（灌装车间）</button></div>
+<div id="alarmBar" class="alarm-bar" hidden></div><div id="floatLabels"></div>
 <div class="hint">拖动旋转 · 滚轮缩放 · 点击车间进入</div></div>
 <script src="js/vendor/three.bundle.js"></script>
 <script src="js/workshops.js"></script>
