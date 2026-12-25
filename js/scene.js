@@ -95,13 +95,15 @@ window.TwinScene = (function(){
   }
   function label(scene,text,x,y,z,scale=4.6){
     const c=document.createElement('canvas'); c.width=512; c.height=96;
-    const g=c.getContext('2d'); g.font='600 44px sans-serif';
+    const g=c.getContext('2d');
+    let fs=44; g.font='600 '+fs+'px sans-serif';
+    while(g.measureText(text).width>440&&fs>20){fs-=4; g.font='600 '+fs+'px sans-serif';}
     const tw=Math.min(480,g.measureText(text).width+56);
     g.fillStyle='rgba(17,24,30,0.82)';
     g.beginPath(); g.roundRect((512-tw)/2,10,tw,76,10); g.fill();
-    g.fillStyle='#e8eef2'; g.textAlign='center'; g.fillText(text,256,62);
+    g.fillStyle='#e8eef2'; g.textAlign='center'; g.fillText(text,256,48+fs*0.36);
     const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace;
-    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true}));
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,depthTest:false})); s.renderOrder=20;
     s.scale.set(scale,scale*96/512,1); s.position.set(x,y,z); scene.add(s); return s;
   }
   const loader=new THREE.GLTFLoader(); const cache={}; // 同型号克隆共享几何/材质，不重复占 GPU
@@ -116,6 +118,10 @@ window.TwinScene = (function(){
   function tuneMaterials(root){
     root.traverse(o=>{ if(o.isMesh){ o.castShadow=true; o.receiveShadow=true;
       (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+        if(m&&m.color&&!/lamp|screen|gauge/i.test(m.name||'')){
+          const hsl={}; m.color.getHSL(hsl);
+          if(hsl.s>0.42)m.color.setHSL(hsl.h,hsl.s*0.52,Math.min(hsl.l,0.62));
+        }
         if(m&&'envMapIntensity' in m)
           m.envMapIntensity=(m.name||'').toLowerCase().includes('stainless')?0.95:(m.metalness>0.6?0.65:0.45);
       });}});

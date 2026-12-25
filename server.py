@@ -44,7 +44,7 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 START_TIME = time.time()
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 SEED_VERSION = "3"  # 并集304版（304行/292唯一）；旧库靠复合键补入新增行，后台已改/禁用行不覆盖
 DB_PATH = ROOT / "data" / "twin.db"
 

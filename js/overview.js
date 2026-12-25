@@ -102,7 +102,7 @@
     box(4.6,0.18,2.0,0x5d6d79,x-w/2+3.2+(doors-1)*2.7,4.15,z+d/2+1.0,{...g,rough:0.6,metal:0.4}); // 雨棚
     box(1.1,2.3,0.14,0x46545e,x+w/2-1.6,1.55,z+d/2+0.06,g);                    // 人员门
     box(2.4,0.16,1.2,0x5d6d79,x+w/2-1.6,2.85,z+d/2+0.6,g);
-    box(w*0.96,0.55,0.1,0x2e6da4,x,h-2.45,z+d/2+0.08,{...g,rough:0.5,metal:0.3}); // 蓝白厂房色带（公开工厂风格参考）
+    box(w*0.96,0.55,0.1,0x3d6a8a,x,h-2.45,z+d/2+0.08,{...g,rough:0.5,metal:0.3}); // 蓝白厂房色带（公开工厂风格参考）
     for(let i=0;i<Math.max(2,w/5|0);i++){const sx=x-w/2+3+i*(w-6)/Math.max(1,(w/5|0)-1||1); // 屋顶光伏（绿色工厂公开做法）
       box(3.4,0.1,2.4,0x274b63,sx,h+1.25,z-d/4,{...g,rough:0.3,metal:0.5,rx:-0.32});}
     if(name)sign(name,x,h-0.55,z+d/2+0.12,Math.min(9,w*0.45));
@@ -152,9 +152,10 @@
     ring.rotation.x=-Math.PI/2; ring.position.set(ax,ay-3.4,az); ring.visible=false; S.add(ring);
     S.add(g); wsArrows[ws.id]={g,m,ring,baseY:ay-1.6,sev:null};
   }
-  function wsSeverity(wsId){ // 报警优先；无运行且有待机才算待机问题，避免个别待机满屏黄箭头
+  function wsSeverity(wsId){ // 报警优先；无运行且有待机才算待机问题；数据未连接（无点位值）不亮箭头防误报
     const sum=PointRegistry.workshopSummary(wsId);
-    return {sum,sev:sum.alarm?'alarm':(!sum.running&&sum.standby)?'standby':null};
+    const hasData=PointRegistry.allPoints().some(p=>p.value!=null);
+    return {sum,sev:!hasData?null:sum.alarm?'alarm':(!sum.running&&sum.standby)?'standby':null};
   }
   ctx.onFrame(t=>{
     for(const ws of WORKSHOPS){
@@ -182,15 +183,15 @@
     cyl(1.5,1.8,3.4,0x9aa6ac,tx,1.7,-1.5,{rough:0.7,metal:0.3});
     cyl(1.25,1.25,0.5,0x59666f,tx,3.65,-1.5,{rough:0.7,metal:0.3});});
   cyl(0.55,0.75,11,0x8d979d,-20.5,5.5,3,{rough:0.6,metal:0.5});                // 锅炉烟囱
-  cyl(0.58,0.58,0.8,0xb85a24,-20.5,10.6,3,{rough:0.6,metal:0.4});
+  cyl(0.58,0.58,0.8,0x9a6a4a,-20.5,10.6,3,{rough:0.6,metal:0.4});
   [-24,-20.8].forEach(tx=>{                                                    // 卧式储罐
     const t=cyl(1.15,1.15,4.6,0xaab4b9,tx,1.5,8.6,{rough:0.4,metal:0.8}); t.rotation.z=Math.PI/2;
     box(0.5,0.7,1.6,0x6e7a81,tx-1.4,0.35,8.6); box(0.5,0.7,1.6,0x6e7a81,tx+1.4,0.35,8.6);});
 
   // ---- 办公质检楼（东南）+ 停车场 ----
-  hall(30,6,16,8,6,'办公 · 质检',null,{doors:1});
+  hall(41.5,7.5,13,7,4.6,'办公 · 质检',null,{doors:1});
   for(let r=0;r<2;r++)for(let i=0;i<8;i++){                                    // 停车位标线
-    const px=14+i*3.1,pz=6.5+r*4.6;
+    const px=11+i*3.1,pz=6.5+r*4.6;
     band(px,pz,0.14,4.2,0xd8d5c8,0.045); band(px+2.8,pz,0.14,4.2,0xd8d5c8,0.045);}
 
   // ---- 装卸区货车（冷库/灌装月台前）----
@@ -198,9 +199,9 @@
   // 车辆 GLB（Blender 参数化自建，真实比例/色彩）：货车装卸、汽车停车场
   (async()=>{ try{ // 车辆异步并行加载，不阻塞卡片与数据
     await Promise.all([
-      ...[[27.5,-4.6],[35,-4.6],[2.5,-4.6],[-18,14]].map(([x,z])=>
+      ...[[25.5,-4.6],[32.5,-4.6],[2.5,-4.6],[-18,14]].map(([x,z])=>
         TwinScene.placeDevice(S,{id:'TRUCK',glb:'truck.glb',x,z,rotY:Math.PI/2})),
-      ...[[15.4,6.5],[18.5,11.1],[15.4,11.1],[40,11.1]].map(([x,z])=>
+      ...[[12.4,6.5],[15.5,11.1],[12.4,11.1],[27.9,11.1]].map(([x,z])=>
         TwinScene.placeDevice(S,{id:'CAR',glb:'car.glb',x,z,rotY:Math.PI/2})),
     ]);
   }catch(e){console.warn('车辆模型加载失败',e);} })();
@@ -216,7 +217,7 @@
     for(let i=0;i<=n;i++){const px=x1+(x2-x1)*i/n,pz=z1+(z2-z1)*i/n;
       box(0.28,h,0.28,0x6e7a81,px,h/2,pz,{metal:0.5});
       box(1.5,0.22,0.28,0x6e7a81,px,h,pz,{metal:0.5,ry:-ang});}
-    [[0x9fb0b8,0.16,-0.45],[0xb85a24,0.13,0],[0x7d9aa8,0.13,0.45]].forEach(([c,r,off])=>{
+    [[0x9fb0b8,0.16,-0.45],[0x9a6a4a,0.13,0],[0x7d9aa8,0.13,0.45]].forEach(([c,r,off])=>{
       const p=cyl(r,r,len,c,(x1+x2)/2-Math.sin(ang)*off,h+0.35,(z1+z2)/2+Math.cos(ang)*off,{rough:0.45,metal:0.7,seg:10});
       p.rotation.z=Math.PI/2; p.rotation.y=-ang;});
   }
@@ -249,11 +250,14 @@
     box(1.1,0.12,0.3,0x46545e,lx,5.65,lz+(lz>0?-0.4:0.4),{metal:0.5});});
   // 绿化树木/绿篱（低饱和）
   function tree(x,z,s=1){
-    cyl(0.14*s,0.2*s,1.5*s,0x5c4a38,x,0.75*s,z,{rough:1,seg:8});
-    const c1=new THREE.Mesh(new THREE.SphereGeometry(1.25*s,12,10),mat(0x3f6b3a,1,0));
-    c1.position.set(x,2.4*s,z);c1.castShadow=true;S.add(c1);
-    const c2=new THREE.Mesh(new THREE.SphereGeometry(0.9*s,12,10),mat(0x4d7a44,1,0));
-    c2.position.set(x+0.7*s,3.0*s,z+0.3*s);c2.castShadow=true;S.add(c2);
+    cyl(0.13*s,0.22*s,1.7*s,0x55463a,x,0.85*s,z,{rough:1,seg:7});
+    const flat=c=>{const m=mat(c,1,0);m.flatShading=true;return m;};
+    const c1=new THREE.Mesh(new THREE.IcosahedronGeometry(1.35*s,1),flat(0x46684a));
+    c1.position.set(x,2.7*s,z);c1.scale.y=0.82;c1.rotation.y=x*1.7;c1.castShadow=true;S.add(c1);
+    const c2=new THREE.Mesh(new THREE.IcosahedronGeometry(0.95*s,1),flat(0x527552));
+    c2.position.set(x+0.75*s,3.3*s,z+0.35*s);c2.scale.y=0.8;c2.rotation.y=z*2.3;c2.castShadow=true;S.add(c2);
+    const c3=new THREE.Mesh(new THREE.IcosahedronGeometry(0.8*s,1),flat(0x3f6044));
+    c3.position.set(x-0.8*s,3.1*s,z-0.3*s);c3.scale.y=0.85;c3.castShadow=true;S.add(c3);
   }
   for(let x=-46;x<=46;x+=9.2){if(Math.abs(x)>8)tree(x,27.5,0.95+((x*7)%3)*0.12);}
   [-46,-46,46,46].forEach((x,i)=>tree(x,-24+i*14,1));
