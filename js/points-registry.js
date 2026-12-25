@@ -21,7 +21,10 @@ window.PointRegistry = (function(){
   }
   async function loadWorkshop(ws){
     const bindings=await loadBindings();
-    for(const dev of ws.devices){
+    const devList=[...ws.devices];
+    for(const b of bindings) if(b.workshop===ws.id&&!devList.some(d=>d.id===b.deviceId))
+      devList.push({id:b.deviceId}); // 注册表承载新增实例（FER04-06/FIL02-05等），无3D模型也不丢点位
+    for(const dev of devList){
       if(devices.has(dev.id))continue;
       const rows=bindings.filter(b=>b.deviceId===dev.id&&b.enabled!==0&&b.enabled!==false); // 后台禁用点位不进车间页
       const points=new Map();

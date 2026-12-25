@@ -2,7 +2,25 @@
 // 三种驱动：mock（模拟，页眉明示）/ mqtt（WebSocket，内置最小 MQTT 3.1.1 客户端）/ iotdb（REST 轮询 last）。
 // 真实源连不上或断连 → 自动回退 mock 并通过 onStatus 明示，绝不把 mock 冒充真实值。
 window.DataLayer = (function(){
-  let timer=null, ws=null, stopped=false;
+  let timer=null, ws=null, stopped=false, lastMsgAt=0, curKind='mock', watchdog=null;
+  window.__DATA_STALE__=false;
+  function paintBadge(){
+    const badge=document.getElementById('dataBadge'); if(!badge)return;
+    const age=lastMsgAt?Math.floor((Date.now()-lastMsgAt)/1000):null;
+    const stale=age!=null&&age>10;
+    window.__DATA_STALE__=stale;
+    const labels={'sim-mqtt':'模拟MQTT持续发布（非真实数据）','real-mqtt':'实时数据（真实MQTT）',
+      'mock':'模拟数据（mock）','iotdb':'实时数据（IoTDB）','interrupted':'数据中断'};
+    badge.textContent=(labels[curKind]||curKind)+(age==null?'':' · '+(age<2?'刚刚':age+'s前'));
+    badge.className='badge'+(stale||curKind!=='real-mqtt'&&curKind!=='iotdb'?' warn':'')+(stale?' stale':'');
+    let bar=document.getElementById('interruptBar');
+    if(stale&&!bar){bar=document.createElement('div');bar.id='interruptBar';bar.className='interrupt-bar';
+      bar.textContent='数据中断：已冻结最后值，动画暂停';document.getElementById('app')?.appendChild(bar);}
+    if(!stale&&bar)bar.remove();
+  }
+  function noteMsg(){lastMsgAt=Date.now();paintBadge();}
+  function setKind(k){curKind=k;paintBadge();
+    if(!watchdog)watchdog=setInterval(()=>{ if(curKind!=='interrupted'&&lastMsgAt&&Date.now()-lastMsgAt>10000){const prev=curKind;curKind='interrupted';paintBadge();curKind=prev;} else paintBadge(); },1000);}
   function mockTick(registry){
     for (const p of registry.allPoints()){
       // 状态/报警类点位单独模拟：以运行为主、偶发待机/停机，报警默认 0，避免每秒乱跳
@@ -22,9 +40,9 @@ window.DataLayer = (function(){
   }
   function startMock(cfg, registry, onStatus, reason){
     stop(); stopped=false;
-    onStatus({mode:'mock', label: reason?('模拟数据（'+reason+'，已回退 mock）'):'模拟数据（mock）', warn:!!reason});
-    mockTick(registry);
-    timer=setInterval(()=>mockTick(registry), (cfg.mock&&cfg.mock.intervalMs)||1000);
+    setKind('mock'); onStatus({mode:'mock', label: reason?('模拟数据（'+reason+'，已回退 mock）'):'模拟数据（mock）', warn:!!reason});
+    mockTick(registry); noteMsg();
+    timer=setInterval(()=>{mockTick(registry);noteMsg();}, (cfg.mock&&cfg.mock.intervalMs)||1000);
   }
   // ---- 最小 MQTT 3.1.1 over WebSocket：CONNECT/SUBSCRIBE/PUBLISH(QoS0)/PING ----
   function encStr(s){const b=new TextEncoder().encode(s);return [b.length>>8,b.length&255,...b];}
@@ -107,7 +125,7 @@ window.DataLayer = (function(){
         if(type===2){ // CONNACK
           if(body[1]!==0){ fail('MQTT 被拒绝 rc='+body[1]); return; }
           opened=true; clearTimeout(timeout);
-          onStatus({mode:'mqtt', label:m.simulated?'模拟MQTT持续发布（服务端模拟broker，非真实数据）':'实时数据（MQTT）', warn:!!m.simulated});
+          setKind(m.simulated?'sim-mqtt':'real-mqtt'); onStatus({mode:'mqtt', label:m.simulated?'模拟MQTT持续发布（服务端模拟broker，非真实数据）':'实时数据（真实MQTT）', warn:!!m.simulated});
           const topic=(m.topicPrefix||'yogurt/factory')+'/#';
           ws.send(packet(0x82,[0,1,...encStr(topic),0]));
           ping=setInterval(()=>{try{ws.send(packet(0xC0,[]))}catch(e){}}, ((m.keepAliveSec||30)-5)*1000);
@@ -115,7 +133,7 @@ window.DataLayer = (function(){
           const tl=(body[0]<<8)|body[1];
           const topic=new TextDecoder().decode(body.slice(2,2+tl));
           const payload=new TextDecoder().decode(body.slice(2+tl));
-          extractPoints(topic,payload,registry);
+          if(extractPoints(topic,payload,registry)>0)noteMsg();
         }
       }
     };
@@ -133,7 +151,7 @@ window.DataLayer = (function(){
           body:JSON.stringify({sql:'select last '+paths+' from '+c.pathPrefix})});
         if(!r.ok)throw new Error('HTTP '+r.status);
         const j=await r.json(); fails=0;
-        onStatus({mode:'iotdb', label:'实时数据（IoTDB）', warn:false});
+        setKind('iotdb'); noteMsg(); onStatus({mode:'iotdb', label:'实时数据（IoTDB）', warn:false});
         // 兼容两种返回：{expressions:[...],values:[[...]]} 或 {data:{...}}
         const exprs=j.expressions||(j.data&&j.data.expressions)||[];
         const vals=(j.values||(j.data&&j.data.values)||[])[0]||[];

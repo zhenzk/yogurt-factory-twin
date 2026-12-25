@@ -44,8 +44,8 @@ from urllib.parse import unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 START_TIME = time.time()
-VERSION = "1.1.0"
-SEED_VERSION = "2"  # 点位口径对齐版（设备级 topic + field=点位短名）；旧库靠它做一次性迁移
+VERSION = "1.2.0"
+SEED_VERSION = "3"  # 并集304版（304行/292唯一）；旧库靠复合键补入新增行，后台已改/禁用行不覆盖
 DB_PATH = ROOT / "data" / "twin.db"
 
 # 前端 camelCase 字段 <-> 数据库列名
@@ -88,9 +88,9 @@ def init_db():
         )
         n = conn.execute("SELECT COUNT(*) FROM bindings").fetchone()[0]
         if n > 0:  # 种子新增点位（如新区域设备）补入旧库，不覆盖后台已改配置
-            have = {r[0] for r in conn.execute("SELECT point_id FROM bindings")}
+            have = {(r[0], r[1]) for r in conn.execute("SELECT point_id, model_node FROM bindings")}
             seed = load_json_file(ROOT / "config" / "bindings.json", {}).get("bindings", [])
-            missing = [r for r in seed if r.get("pointId") not in have]
+            missing = [r for r in seed if (r.get("pointId"), r.get("modelNode")) not in have]
             if missing:
                 insert_bindings(conn, missing)
                 print(f"[seed] bindings 补入新增 {len(missing)} 条")
@@ -101,8 +101,10 @@ def init_db():
         migrate_bindings_seed(conn)
         if conn.execute("SELECT COUNT(*) FROM kv WHERE key='datasource'").fetchone()[0] == 0:
             cfg = load_json_file(ROOT / "config" / "datasource.json", {"mode": "mock"})
-            if os.environ.get("RENDER"):
-                # Render 上没有本地 broker，种子直接 mock 明示，避免每次打开等连接超时回退
+            seed_url = str((cfg.get("mqtt") or {}).get("url") or "")
+            if os.environ.get("RENDER") and ("127.0.0.1" in seed_url or "localhost" in seed_url):
+                # Render 上连不到本地 broker 才降 mock；/mqtt-sim 是同源服务端模拟 broker，
+                # 在 Render 上可达，不能降——免费档磁盘临时、重启即全新库，降了就永远 mock
                 cfg = {**cfg, "mode": "mock"}
             conn.execute(
                 "INSERT INTO kv(key,value,updated_at) VALUES('datasource',?,datetime('now','localtime'))",
@@ -448,8 +450,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/health":
                 with connect() as conn:
-                    n = conn.execute("SELECT COUNT(*) FROM bindings").fetchone()[0]
-                return self.send_json({"ok": True, "version": VERSION, "uptimeSec": int(time.time()-START_TIME), "bindings": n})
+                    n, uniq = conn.execute("SELECT COUNT(*), COUNT(DISTINCT point_id) FROM bindings").fetchone()
+                    beh = {r[0]: r[1] for r in conn.execute("SELECT behavior, COUNT(*) FROM bindings GROUP BY behavior")}
+                ds = read_datasource()
+                return self.send_json({"ok": True, "version": VERSION, "uptimeSec": int(time.time()-START_TIME),
+                                       "bindings": n, "uniquePoints": uniq, "behavior": beh,
+                                       "datasourceMode": ds.get("mode"), "seedVersion": SEED_VERSION})
             if path == "/api/bindings":
                 rows = read_bindings()
                 return self.send_json({"version": 1, "source": "sqlite",

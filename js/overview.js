@@ -265,7 +265,7 @@
     const tri=new THREE.Mesh(new THREE.ConeGeometry(0.62,1.3,3),mat(0xc39a2e,0.9,0));
     tri.rotation.set(-Math.PI/2,0,-Math.PI/2); tri.scale.y=0.18; tri.position.set(ax+1.8,0.06,az); S.add(tri);});
 
-  PerfPanel.mount(ctx);
+  PerfPanel.mount(ctx); const db=document.getElementById('demoAlarm'); db.hidden=false; window.GearPanel?.add(db);
   TwinScene.onPick(ctx,'workshopId',id=>location.href='workshop.html?id='+id);
   // 悬浮框 + 报警条 + 注册表 + 数据（替代右侧卡片栏）
   const floatBox=document.getElementById('floatLabels'), alarmBar=document.getElementById('alarmBar');
@@ -280,6 +280,39 @@
   }
   const kpiPick={raw:['PAS01.TT_OUT','杀菌出口'],fermentation:['FER01.TT01','罐温'],
     filling:['FIL01.QTY01','检重合格率'],coldstore:['CLD01.TT01','库温'],utility:['BOI01.PRESS','蒸汽压力']};
+  const almSince=new Map();
+  function alarmItems(){
+    const out=[],now=Date.now();
+    for(const d of PointRegistry.allDevices()){
+      if(PointRegistry.deviceState(d.id)!=='alarm')continue;
+      let pts=[...d.points.values()].filter(p=>p.value!=null&&(
+        (/(ALARM|ESTOP)/.test(p.pointId)&&Number(p.value)>0)||
+        (p.behavior==='alarm'&&p.min!=null&&p.max!=null&&(p.value<p.min||p.value>p.max))));
+      if(!pts.length)pts=[...d.points.values()].filter(p=>p.behavior==='alarm').slice(0,1);
+      if(!pts.length)pts=[{pointId:d.id+'.STATE',name:'设备报警状态',value:'报警',unit:'-',min:0,max:0}];
+      for(const p of pts){
+        if(!almSince.has(p.pointId))almSince.set(p.pointId,now);
+        const sec=Math.floor((now-almSince.get(p.pointId))/1000);
+        out.push({ws:d.workshopId,dev:d.id,devName:d.name,name:p.name,value:p.value,unit:p.unit,
+          min:p.min,max:p.max,dur:sec<60?sec+'s':Math.floor(sec/60)+'m'+(sec%60)+'s'});
+      }
+    }
+    for(const k of [...almSince.keys()])if(!out.some(a=>a.name&&k.endsWith(a.name)))almSince.delete(k);
+    return out;
+  }
+  function renderKpi(){
+    const band=document.getElementById('kpiBand'); if(!band)return;
+    let run=0,alm=0,total=0;
+    for(const ws of WORKSHOPS){const s=PointRegistry.workshopSummary(ws.id);
+      run+=s.running;alm+=s.alarm;total+=Object.values(s).reduce((a,b)=>a+b,0);}
+    const cold=PointRegistry.allPoints().find(p=>p.id==='CLD01.TT01');
+    const qty=PointRegistry.allPoints().find(p=>p.id==='FIL01.QTY01');
+    band.innerHTML=
+      `<div class="kpi-card"><div class="t">运行设备</div><div class="v">${run}<small> / ${total} 台</small></div></div>`+
+      `<div class="kpi-card${alm?' alarm':''}"><div class="t">报警设备</div><div class="v">${alm}<small> 台</small></div></div>`+
+      `<div class="kpi-card"><div class="t">冷库温度（2–6℃）</div><div class="v">${cold&&cold.value!=null?cold.value:'--'}<small> ℃</small></div></div>`+
+      `<div class="kpi-card"><div class="t">灌装检重合格率</div><div class="v">${qty&&qty.value!=null?qty.value:'--'}<small> ${qty?qty.unit:''}</small></div></div>`;
+  }
   function refreshFloats(){
     const problems=[];
     for(const ws of WORKSHOPS){
@@ -292,19 +325,30 @@
       const [pid,short]=kpiPick[ws.id];
       const p=PointRegistry.allPoints().find(p=>p.id===pid);
       el.querySelector('.kpi').textContent=(p&&p.value!=null)
-        ? short+' '+p.value+' '+p.unit+' · 运行'+sum.running+'/'+ws.devices.length
-        : '运行'+sum.running+'/'+ws.devices.length;
+        ? short+' '+p.value+' '+p.unit+' · 运行'+sum.running+'/'+Object.values(sum).reduce((a,b)=>a+b,0)
+        : '运行'+sum.running+'/'+Object.values(sum).reduce((a,b)=>a+b,0);
       const a=wsArrows[ws.id]; a.sev=sev;
       if(sev){ const c=sev==='alarm'?0xff4d4f:0xfaad14;
         a.m.color.set(c); a.m.emissive.set(c); a.ring.material.color.set(c); }
       if(sev==='alarm')problems.push(ws);
     }
+    renderKpi();
     if(problems.length){
       alarmBar.hidden=false;
-      alarmBar.innerHTML='<span>⚠ '+problems.map(w=>w.name+'报警').join('、')+'</span>'+
-        problems.map(w=>`<button type="button" data-ws="${w.id}">直达${w.name}</button>`).join('');
-      alarmBar.querySelectorAll('button').forEach(b=>b.onclick=()=>location.href='workshop.html?id='+b.dataset.ws);
-    }else alarmBar.hidden=true;
+      const items=alarmItems();
+      alarmBar.innerHTML='<div class="row"><span>'+problems.map(w=>w.name+'报警').join('、')+'（'+items.length+'条）</span>'+
+        '<span>'+problems.map(w=>`<button type="button" data-ws="${w.id}">直达${w.name}</button>`).join(' ')+
+        ' <button type="button" id="almToggle">报警列表</button></span></div>'+
+        '<div class="alarm-list" id="almList">'+items.map(a=>
+          `<div class="alarm-item" data-ws="${a.ws}" data-dev="${a.dev}"><span>${a.devName} · ${a.name}</span>`+
+          `<span>${a.value} ${a.unit}（限 ${a.min}~${a.max}）· ${a.dur}</span></div>`).join('')+'</div>';
+      alarmBar.querySelectorAll('button[data-ws]').forEach(b=>b.onclick=()=>location.href='workshop.html?id='+b.dataset.ws);
+      const tg=document.getElementById('almToggle'),ls=document.getElementById('almList');
+      if(alarmBar.dataset.open==='1')ls.classList.add('open');
+      tg.onclick=()=>{ls.classList.toggle('open');alarmBar.dataset.open=ls.classList.contains('open')?'1':'';};
+      ls.querySelectorAll('.alarm-item').forEach(el=>el.onclick=()=>
+        location.href='device.html?ws='+el.dataset.ws+'&id='+el.dataset.dev);
+    }else{alarmBar.hidden=true;alarmBar.dataset.open='';}
   }
   // 悬浮框跟随3D锚点投影（旋转/缩放时贴住车间上方）
   const appEl=document.getElementById('app'), projV=new THREE.Vector3();

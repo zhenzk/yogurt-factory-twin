@@ -45,3 +45,18 @@ header h1{font-size:16px;margin:0;font-weight:600}header a{color:#9fc3d8;text-de
 .alarm-bar button:hover{background:#ffe7e6}
 .demo-btn{margin-top:8px;background:transparent;color:#ecd9a0;border:1px solid #c39a2e;border-radius:3px;padding:3px 10px;cursor:pointer;font-size:12px}
 .demo-btn.on{background:#b3261e;color:#fff;border-color:#ff7875}
+
+.badge.stale{border-color:#8c8c8c;color:#bfbfbf;background:#262626}
+.interrupt-bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:12;background:#262626;color:#d9d9d9;border:1px solid #595959;border-radius:4px;padding:6px 14px;font-size:13px}
+#kpiBand{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:8;display:flex;gap:8px}
+.kpi-card{background:rgba(23,36,46,.94);border:1px solid #3c4a55;border-top:3px solid #4d7d99;border-radius:4px;color:#dde5ea;padding:6px 16px;text-align:center;min-width:118px}
+.kpi-card .t{font-size:12px;color:#9fb2bf}.kpi-card .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.25}
+.kpi-card .v small{font-size:12px;font-weight:400;color:#9fb2bf}
+.kpi-card.alarm{border-top-color:#ff4d4f}.kpi-card.alarm .v{color:#ff7875}
+.alarm-bar{flex-direction:column;align-items:stretch;top:86px;min-width:460px}
+.alarm-bar .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.alarm-list{border-top:1px solid rgba(255,255,255,.35);padding-top:6px;display:none}
+.alarm-list.open{display:block}
+.alarm-item{display:flex;gap:10px;justify-content:space-between;padding:4px 2px;font-size:12px;cursor:pointer;border-radius:3px}
+.alarm-item:hover{background:rgba(255,255,255,.14)}
+@media(max-width:900px){#kpiBand{display:none}.alarm-bar{min-width:0;width:92%}}

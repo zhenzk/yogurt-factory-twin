@@ -30,7 +30,7 @@ js/data.js            数据层：mock / MQTT / IoTDB 三驱动，断连回退 m
 js/perf.js            小齿轮运行自检（FPS/资源/堆/降级）
 assets/glb/           7 类设备 GLB 独立文件
 config/datasource.json 数据源配置（示例，无真实凭据）
-config/bindings.json  点位绑定表（181 条，双ID映射）
+config/bindings.json  点位绑定表（304 条（292 唯一），双ID映射）
 config/points/        各设备原始点位表（绑定表来源）
 tools/sim-publish.py  MQTT 模拟数据发布（明确模拟）
 ```
@@ -93,7 +93,7 @@ python3 tools/sim-publish.py 127.0.0.1 18883
 - 新增 Blender 参数化自建 GLB（`tools/build_models.py` 可复现，无第三方模型/许可证问题）：
   奶仓/巴氏杀菌/均质/锅炉/空压机/冷水机/货车/汽车；总览车辆与厂房按公开绿色工厂风格
   （蓝白厂房、屋顶光伏、超洁净灌装、智能码垛）参考，模拟布局非真实厂区。
-- 点位绑定 181 条（新增原料/动力 38 条），旧库启动自动补入新增种子点位；点位口径已与
+- 点位绑定 304 条（292 唯一）（新增原料/动力 38 条），旧库启动自动补入新增种子点位；点位口径已与
   v10 映射表 v2 对齐（设备级 topic、field=点位短名、iotdbPath 带 factory 层），旧库启动时
   按 kv `seed_version` 做一次性迁移，后台已改过的行不覆盖。
 - 模型朝向/产线连接全面检查（2026-12-24）：修复新模型部件原点在地面导致电机/风机动画绕原点公转

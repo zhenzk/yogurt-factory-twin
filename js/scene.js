@@ -64,7 +64,7 @@ window.TwinScene = (function(){
       raf=requestAnimationFrame(loop);
       if(document.hidden)return;               // 不可见暂停渲染
       if(t-last<1000/ctx.fpsCap)return;          // 帧率上限
-      last=t; controls.update(); ctx.frameCbs.forEach(fn=>{try{fn(t/1000)}catch(e){}}); renderer.render(scene,camera);
+      last=t; controls.update(); if(!window.__DATA_STALE__)ctx.frameCbs.forEach(fn=>{try{fn(t/1000)}catch(e){}}); renderer.render(scene,camera); // 数据中断冻结动画不假动
       frames++;
       if(t-fpsT>=1000){ ctx.fps=frames; frames=0; fpsT=t;
         if(ctx.fps<18){ if(!lowSince)lowSince=t;

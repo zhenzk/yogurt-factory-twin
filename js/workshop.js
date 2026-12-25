@@ -337,7 +337,7 @@
   simBtns.appendChild(clearBtn);
   setInterval(renderStateBar,1000); renderStateBar();
 
-  PerfPanel.mount(ctx);
+  PerfPanel.mount(ctx); const sw=document.getElementById('simWrap'); sw.hidden=false; window.GearPanel?.add(sw);
   TwinScene.onPick(ctx,'deviceId',openDevice);
   PointRegistry.onUpdate(()=>{renderPoints();});
   // 支持 ?device=FIL01 直达打开面板（联调/截图用）
