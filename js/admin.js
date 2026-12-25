@@ -8,6 +8,22 @@
   const $=id=>document.getElementById(id);
   const tbody=$('tbody'), msg=$('msg');
   const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  // 配置口令：只存 sessionStorage（关标签页即清），请求带 X-Twin-Token 头
+  const tokenEl=$('token');
+  const getToken=()=>{try{return sessionStorage.getItem('twin-admin-token')||'';}catch(e){return '';}};
+  if(tokenEl){tokenEl.value=getToken();
+    tokenEl.oninput=()=>{try{sessionStorage.setItem('twin-admin-token',tokenEl.value.trim());}catch(e){}};}
+  const authHeaders=()=>{const t=getToken();return t?{'X-Twin-Token':t}:{};};
+  async function showAuthMode(){
+    const el=$('authInfo'); if(!el)return;
+    try{const h=await (await fetch('api/health')).json();
+      const map={'admin-token':'鉴权：已设配置口令，写操作需填口令',
+        'open-local':'鉴权：本地/内网未设口令，可直接保存（上公网请设 TWIN_ADMIN_TOKEN）',
+        'readonly-public':'鉴权：公网只读（未设 TWIN_ADMIN_TOKEN，写操作会被拒；请在 Render Environment 添加 TWIN_ADMIN_TOKEN 后重启，再在此填同一口令）'};
+      el.textContent=map[h.authMode]||('鉴权模式：'+(h.authMode||'未知'));
+      el.className=h.authMode==='readonly-public'?'warn':'';
+    }catch(e){el.textContent='鉴权模式未知（后端不可用）';}
+  }
   const snapshot=r=>JSON.stringify(FIELDS.map(f=>r[f]??null).concat([r.enabled?1:0]));
   const isDirty=r=>r._isNew||snapshot(r)!==r._orig;
   const dirtyRows=()=>rows.filter(isDirty);
@@ -139,8 +155,12 @@
     localStorage.setItem('twin-bindings',JSON.stringify({version:1,bindings:rows.filter(r=>!r._isNew).map(payload)}));
   }
   async function api(path,opts){
+    opts=opts||{}; opts.headers={...(opts.headers||{}),...authHeaders()};
     const r=await fetch(path,opts); const j=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+    if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));
+      e.status=r.status; e.code=j.code; e.errors=j.errors;
+      if(r.status===403)showAuthMode();
+      throw e;}
     return j;
   }
   async function saveRow(r,quiet){
@@ -251,8 +271,53 @@
       await load(); toast('已从备份恢复 '+list.length+' 条');
     }catch(err){toast('恢复失败：'+err.message,'err');}
   };
+  // CSV 批量导入 / 模板下载 / 审计日志
+  if($('templateBtn'))$('templateBtn').onclick=async()=>{
+    try{const r=await fetch('api/bindings/template.csv',{headers:authHeaders()});
+      if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||('HTTP '+r.status));}
+      const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
+      a.download='bindings-template.csv';a.click();URL.revokeObjectURL(a.href);
+      toast('导入模板已下载，示例行改成真实点位或删掉再导入');
+    }catch(err){toast('模板下载失败：'+err.message,'err');}
+  };
+  if($('importCsvBtn'))$('importCsvBtn').onclick=()=>$('importCsv').click();
+  if($('importCsv'))$('importCsv').onchange=async e=>{
+    const f=e.target.files[0]; e.target.value=''; if(!f)return;
+    if(!backend){toast('后端不可用，CSV 导入需要后端 SQLite','err');return;}
+    try{
+      const j=await api('api/bindings/import',{method:'POST',
+        headers:{'Content-Type':'text/csv; charset=utf-8'},body:await f.text()});
+      await load();
+      toast(`CSV 导入完成：新增 ${j.created}，更新 ${j.updated}，现共 ${j.total} 条`);
+    }catch(err){
+      if(err.errors&&err.errors.length){
+        const lines=err.errors.slice(0,20).map(x=>`第 ${x.row} 行${x.field?'（'+x.field+'）':''}：${x.message}`);
+        await confirmBox('CSV 导入被拦下（整批未入库）',
+          lines.join('\n')+(err.errors.length>20?`\n…共 ${err.errors.length} 处错误`:'')+'\n改好后重新导入。');
+      }else toast('CSV 导入失败：'+err.message,'err');
+    }
+  };
+  async function loadAudit(){
+    const body=$('auditBody'); if(!body)return;
+    body.innerHTML='<tr><td colspan="5" style="text-align:center;padding:24px">加载中…</td></tr>';
+    try{const j=await api('api/audit');
+      body.innerHTML=(j.audit||[]).map(a=>{
+        const summary=a.detail||(a.newValue?JSON.stringify(a.newValue).slice(0,160):'');
+        return `<tr><td>${esc(a.ts)}</td><td>${esc(a.actor)}</td><td>${esc(a.action)}</td>`+
+          `<td>${esc(a.pointId||'-')}</td><td title="${esc(summary)}">${esc(summary)}</td></tr>`;
+      }).join('')||'<tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">暂无审计记录</td></tr>';
+    }catch(err){
+      body.innerHTML=`<tr><td colspan="5" style="text-align:center;color:#cf1322;padding:24px">${esc(err.message)}</td></tr>`;
+    }
+  }
+  if($('auditBtn'))$('auditBtn').onclick=()=>{
+    const p=$('auditPanel'); p.hidden=!p.hidden;
+    if(!p.hidden){loadAudit();p.scrollIntoView({behavior:'smooth',block:'start'});}
+  };
+  if($('auditRefresh'))$('auditRefresh').onclick=loadAudit;
   window.addEventListener('beforeunload',e=>{
     if(dirtyRows().length){e.preventDefault();e.returnValue='有未保存的点位修改';}});
   window.__admin={get rows(){return rows},saveRow,validate,dirtyRows};
+  showAuthMode();
   load();
 })();

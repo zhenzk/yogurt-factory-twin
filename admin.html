@@ -11,8 +11,12 @@ main{padding:16px 20px;max-width:1720px;margin:0 auto}
 .card{background:#fff;border:1px solid var(--border-light);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.03);padding:16px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .toolbar .spacer{flex:1}.toolbar .sep{width:1px;height:22px;background:var(--border-light)}
-input[type=text],select{height:32px;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius);font-size:14px;background:#fff;color:var(--text);outline:none;transition:border-color .2s,box-shadow .2s}
-input[type=text]:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+input[type=text],input[type=password],select{height:32px;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius);font-size:14px;background:#fff;color:var(--text);outline:none;transition:border-color .2s,box-shadow .2s}
+input[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+#token{width:220px}#authInfo{color:var(--text2);font-size:13px}#authInfo.warn{color:#cf1322}
+.audit-wrap{overflow:auto;max-height:420px;border:1px solid var(--border-light);border-radius:var(--radius)}
+table.audit-table{min-width:0}table.audit-table td{white-space:normal;word-break:break-all}
+.modal p{white-space:pre-line}
 #filter{width:260px}
 button{height:32px;padding:4px 15px;border:1px solid var(--border);background:#fff;border-radius:var(--radius);cursor:pointer;font-size:14px;color:var(--text);transition:all .2s;white-space:nowrap}
 button:hover:not(:disabled){color:var(--primary);border-color:var(--primary)}
@@ -95,6 +99,15 @@ button.danger-solid:hover:not(:disabled){background:#ff7875;border-color:#ff7875
 <span class="spacer"></span><span id="msg"></span>
 </div>
 <div class="toolbar">
+<label for="token" style="color:var(--text2)">配置口令</label>
+<input type="password" id="token" placeholder="TWIN_ADMIN_TOKEN（本地未设可空）" autocomplete="off">
+<span id="authInfo">鉴权模式检测中…</span>
+<span class="spacer"></span>
+<button id="templateBtn">下载导入模板</button>
+<button id="importCsvBtn">CSV批量导入</button><input type="file" id="importCsv" accept=".csv,text/csv" hidden>
+<button id="auditBtn">审计日志</button>
+</div>
+<div class="toolbar">
 <button class="primary" id="add">新增点位</button>
 <span class="sep"></span>
 <span id="selInfo" style="color:var(--text2);font-size:13px">已选 0 条</span>
@@ -116,7 +129,13 @@ button.danger-solid:hover:not(:disabled){background:#ff7875;border-color:#ff7875
 <th style="width:92px">数据源</th><th style="width:210px">MQTT topic</th><th style="width:104px">字段路径</th><th style="width:96px">别名</th><th style="width:190px">IoTDB 路径</th><th style="width:108px">行为</th><th style="width:150px">操作</th></tr></thead>
 <tbody id="tbody"></tbody></table></div>
 <div class="pager" id="pager"></div>
-<div class="footer">带 * 为必填；点位ID 不能与已有重复；删除与备份恢复均需确认。未保存修改离开页面时会提醒。</div>
+<div class="footer">带 * 为必填；点位ID 不能与已有重复；删除与备份恢复均需确认。未保存修改离开页面时会提醒。CSV 导入按 pointId+modelNode 复合键更新/新增，整批校验通过才入库，有错行整批不入库并报行号。口令只存本页 sessionStorage，关标签页即清。</div>
+</div>
+<div class="card" id="auditPanel" hidden style="margin-top:16px">
+<div class="page-head" style="margin-bottom:8px"><h2 style="font-size:16px">审计日志</h2><span class="sub">最近 200 条配置写操作（谁 / 何时 / 动作 / 点位）</span><span class="spacer" style="flex:1"></span><button id="auditRefresh">刷新</button></div>
+<div class="audit-wrap"><table class="audit-table"><thead><tr>
+<th style="width:150px">时间</th><th style="width:130px">操作者</th><th style="width:150px">动作</th><th style="width:180px">点位ID</th><th>说明 / 新值摘要</th></tr></thead>
+<tbody id="auditBody"><tr><td colspan="5" style="text-align:center;color:var(--text3);padding:24px">点「审计日志」加载</td></tr></tbody></table></div>
 </div></main>
 <div id="toasts"></div>
 <div class="mask" id="mask"><div class="modal"><h3 id="modalTitle">确认</h3><p id="modalBody"></p>

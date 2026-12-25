@@ -1,10 +1,33 @@
+# 工厂内网部署：docker compose up -d --build
+# 口令不要写进本文件提交仓库：在同目录建 .env（参考 .env.example），compose 会自动读取。
 services:
   twin:
     build: .
-    ports: ["8080:8080"]
-    volumes: ["twin-data:/app/data"]
+    container_name: yogurt-factory-twin
+    ports: ["8080:8080"]          # 内网访问 http://<服务器IP>:8080/index.html
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      TWIN_DB: "/app/data/twin.db"
+      # 配置写口令（强烈建议内网也设）：.env 里写 TWIN_ADMIN_TOKEN=自设口令
+      TWIN_ADMIN_TOKEN: "${TWIN_ADMIN_TOKEN:-}"
+      # 可选查看口令：设了之后配置类 GET 需带口令，大屏前端不带口令会读不到点位；
+      # 仅在反向代理能为大屏注入 X-Twin-Token 头时启用，默认留空=查看开放。
+      TWIN_VIEW_TOKEN: "${TWIN_VIEW_TOKEN:-}"
+    volumes: ["twin-data:/app/data"]   # SQLite 持久化（含审计表）；备份见 DEPLOY_FACTORY.md
     restart: unless-stopped
     read_only: true
     tmpfs: ["/tmp"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
 volumes:
   twin-data:

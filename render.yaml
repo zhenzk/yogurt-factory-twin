@@ -8,12 +8,19 @@ services:
     name: yogurt-factory-twin
     runtime: python
     plan: free
-    buildCommand: "python3 -m py_compile server.py"
+    buildCommand: "python3 -m py_compile server.py app/*.py"
     startCommand: "python3 server.py --host 0.0.0.0"
     healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.7"
+      # 配置写口令：在 Render 控制台 Environment 里填（sync:false 不进仓库）。
+      # 不填时公网只读（health authMode=readonly-public，写操作 403），填了才能在后台保存。
+      - key: TWIN_ADMIN_TOKEN
+        sync: false
+      # 可选查看口令，默认不填=查看开放；填了大屏前端读不到点位，慎填（见 DEPLOY_FACTORY.md）。
+      - key: TWIN_VIEW_TOKEN
+        sync: false
       # - key: TWIN_DB
       #   value: /var/data/twin.db   # 挂 Persistent Disk 后启用
     # disk:                        # 付费档持久化（可选）

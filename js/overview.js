@@ -210,20 +210,35 @@
     box(1.3,0.16,1.3,0x9a7f56,px,0.12,pz,{rough:0.95});
     box(1.15,0.85,1.15,0xb9b2a2,px,0.62,pz,{rough:0.95});});
 
-  // ---- 管廊：动力站 → 发酵/灌装，奶仓 → 发酵 ----
-  function pipeRun(x1,z1,x2,z2,h=4.6){
-    const len=Math.hypot(x2-x1,z2-z1), ang=Math.atan2(z2-z1,x2-x1);
-    const n=Math.max(2,Math.round(len/7));
-    for(let i=0;i<=n;i++){const px=x1+(x2-x1)*i/n,pz=z1+(z2-z1)*i/n;
-      box(0.28,h,0.28,0x6e7a81,px,h/2,pz,{metal:0.5});
-      box(1.5,0.22,0.28,0x6e7a81,px,h,pz,{metal:0.5,ry:-ang});}
-    [[0x9fb0b8,0.16,-0.45],[0x9a6a4a,0.13,0],[0x7d9aa8,0.13,0.45]].forEach(([c,r,off])=>{
-      const p=cyl(r,r,len,c,(x1+x2)/2-Math.sin(ang)*off,h+0.35,(z1+z2)/2+Math.cos(ang)*off,{rough:0.45,metal:0.7,seg:10});
-      p.rotation.z=Math.PI/2; p.rotation.y=-ang;});
+  // ---- 管廊：动力站 → 发酵/灌装，奶仓 → 发酵（横平竖直、支架落地、端部入墙法兰）----
+  function pipeSeg(x1,z1,x2,z2,h,r,color){ // 轴对齐管段（钢色为主，色带另加）
+    const len=Math.hypot(x2-x1,z2-z1);
+    const p=cyl(r,r,len,color,(x1+x2)/2,h,(z1+z2)/2,{rough:0.42,metal:0.75,seg:10});
+    if(x1!==x2)p.rotation.z=Math.PI/2; else p.rotation.x=Math.PI/2;
+    return p;}
+  function pipeRack(pts,h=4.6,cap='both'){ // 折线管廊：三管并行（钢色+两介质色），支架避开道路段由调用方选点
+    const offs=[[-0.45,0x9fb0b8,0.16],[0,0x8a6a52,0.13],[0.45,0x6d8a96,0.13]];
+    for(let i=0;i<pts.length-1;i++){
+      const [x1,z1]=pts[i],[x2,z2]=pts[i+1], horiz=z1===z2;
+      for(const[off,c,r]of offs)
+        pipeSeg(horiz?x1:x1+off,horiz?z1+off:z1,horiz?x2:x2+off,horiz?z2+off:z2,h+0.35,r,c);
+      const len=Math.hypot(x2-x1,z2-z1), n=Math.max(1,Math.round(len/7));
+      for(let k=0;k<=n;k++){const px=x1+(x2-x1)*k/n,pz=z1+(z2-z1)*k/n;
+        if(k===0&&i>0)continue; // 折点支架只立一次
+        box(0.28,h,0.28,0x6e7a81,px,h/2,pz,{metal:0.5});
+        box(horiz?0.28:1.5,0.22,horiz?1.5:0.28,0x6e7a81,px,h+0.11,pz,{metal:0.5});
+        box(0.7,0.18,0.7,0x5d686f,px,0.09,pz,{metal:0.4});}}
+    for(const [ex,ez] of (cap==='start'?[pts[0]]:cap==='end'?[pts[pts.length-1]]:[pts[0],pts[pts.length-1]])) // 端部入墙法兰盘
+      for(const[off,,r]of offs){const horiz=(ex===pts[0][0]&&ez===pts[0][1])?pts[0][1]===pts[1][1]:pts[pts.length-1][1]===pts[pts.length-2][1];
+        const f=cyl(r+0.09,r+0.09,0.14,0x8d979d,ex+(horiz?0:off),h+0.35,ez+(horiz?off:0),{rough:0.45,metal:0.7,seg:12});
+        if(horiz)f.rotation.z=Math.PI/2; else f.rotation.x=Math.PI/2;}
   }
-  pipeRun(-30,-0.5,-15,-8.5);        // 动力 → 发酵
-  pipeRun(-15,-8.5,8,-8.5);          // 发酵 → 灌装（楼前管廊）
-  pipeRun(-29,-16,-25.5,-16,5.2);    // 奶仓 → 发酵
+  pipeRack([[-30,1],[-30,-7.3],[8,-7.3]],4.6,'start'); // 动力站北墙出 → 楼前管廊（避月台/状态灯杆）
+  pipeSeg(-15,-7.3,-15,-9.5,4.95,0.14,0x9fb0b8);      // 入发酵车间南墙
+  pipeSeg(8,-7.3,8,-9.5,4.95,0.14,0x9fb0b8);          // 入灌装车间南墙
+  pipeRack([[-30.5,-16.25],[-25,-16.25]],5.2,'end');        // 奶仓群 → 发酵车间西墙
+  pipeSeg(-30.5,-17.3,-30.5,-16.25,5.55,0.13,0x9fb0b8); // 东排奶仓支管汇入
+  pipeSeg(-30.5,-15.2,-30.5,-16.25,5.55,0.13,0x9fb0b8);
 
   // ---- 围墙 + 大门 + 门卫 ----
   const fenceMat=new THREE.MeshStandardMaterial({color:0x8d979d,roughness:0.7,metalness:0.5,transparent:true,opacity:0.35,side:THREE.DoubleSide});

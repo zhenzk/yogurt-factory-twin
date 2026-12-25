@@ -1,5 +1,9 @@
 # 酸奶工厂 3D 数字孪生系统骨架
 
+v1.4.0 后端工厂部署整理：server.py 拆为 app/ 包（bindings/datasource/sim/audit/auth），
+配置写口令鉴权（TWIN_ADMIN_TOKEN；Render 未设口令时公网只读）、审计日志、
+CSV 点位批量导入（整批校验+复合键 upsert）、Docker/compose 健康检查与数据卷、
+工厂部署手册 DEPLOY_FACTORY.md。接口兼容 v1.3.0，304 点位与模拟 MQTT 不变。
 v1.3.0 模型展示修复：发酵六罐双排（FER04-06）与灌装五线（FIL02-05）按 304 点位摆出；
 8 类参数化模型降饱和重建（节点名不变）；车间密度（灯带/立柱/围栏/地坪分区/货架/冷却塔）；
 爆炸图中文部件名+相机适配；AGV 车道移出库门、箱体不穿码垛围栏、总览待机箭头防误报。
@@ -16,14 +20,22 @@ python3 server.py --host 0.0.0.0 --port 8080   # 内网访问
 不能双击 file:// 打开（fetch GLB/配置会被浏览器拦截），必须 http 服务。
 只想静态托管也可以 `python3 -m http.server 8080`，但那样没有数据库，
 后台配置只能存浏览器 localStorage（换电脑/清缓存会丢）。
-后端无鉴权，仅适合内网/单机；上公网前加反向代理鉴权。
+鉴权：查看开放；配置写操作（点位增删改/批量/导入、数据源、恢复默认）按
+`TWIN_ADMIN_TOKEN` 控制——设了必须带口令（后台页顶部填），未设时本地/内网可写，
+Render 公网未设口令则只读 403（health `authMode=readonly-public`，在 Render
+Environment 加 `TWIN_ADMIN_TOKEN` 后重启即恢复可写）。工厂内网部署、备份恢复、
+回滚、网络分区与验收清单见 DEPLOY_FACTORY.md。
 
 ## 结构
 ```
 index.html            工厂总览（点车间建筑/卡片进车间）
 workshop.html?id=     车间页 fermentation|filling|coldstore，点设备看点位，返回总览
-admin.html            点位绑定小后台（增删改、导入/导出 JSON）
-server.py             薄后端（零依赖）：静态托管 + /api/bindings、/api/datasource、/api/reset、/api/health
+admin.html            点位绑定小后台（增删改、CSV 批量导入、备份/恢复、审计日志、口令输入）
+server.py             薄后端入口（零依赖）：只做参数解析与组装，启动命令不变
+app/                  后端包：bindings（CRUD/导入）/ datasource / sim（模拟MQTT）/
+                      auth（口令鉴权）/ audit（审计日志）/ db（SQLite/种子304）/ http_handler（路由/静态/GLB .b64 解码）
+DEPLOY_FACTORY.md     工厂内网部署手册（环境变量、备份恢复、回滚、网络分区、真实 broker 接入、验收清单）
+Dockerfile / docker-compose.yml  容器部署（数据卷 twin-data、healthcheck、restart；口令走 .env，见 .env.example）
 data/twin.db          SQLite 数据库（首次启动自动建表并导入 config 种子，勿手动删；备份=拷贝此文件）
 css/app.css
 js/vendor/three.bundle.js   Three.js 库（本地，不依赖 CDN）
@@ -45,6 +57,12 @@ tools/sim-publish.py  MQTT 模拟数据发布（明确模拟）
 后台保存写入后端 SQLite（`data/twin.db`），关浏览器、换电脑都不丢，车间页刷新生效；
 后端不可用时自动回退 localStorage 并在后台明示。导出 JSON 可备份，
 覆盖 `config/bindings.json` 后点「恢复默认」即以新文件重新导入数据库。
+CSV 批量导入：后台下载模板（`GET /api/bindings/template.csv`）填写后导入
+（`POST /api/bindings/import`，CSV 文本或 JSON rows），整批校验（必填、车间/
+behavior 枚举、量程 min<max、文件内 pointId+modelNode 复合键重复）通过才入库，
+失败返回行号错误清单且不入库；通过后按复合键 upsert。所有配置写操作记审计
+日志（SQLite audit 表，谁/何时/动作/点位/旧值/新值，datasource 凭据脱敏），
+后台「审计日志」或 `GET /api/audit` 查看最近 200 条。
 
 ## 数据源
 数据源配置存数据库（首次导入 `config/datasource.json`），API：`GET/PUT /api/datasource`；
