@@ -71,3 +71,18 @@ func TestRenderAIRejectsPrivateProviderEvenWithAllowlist(t *testing.T) {
 		t.Fatal("valid HTTPS provider did not pass syntax; no external request made", e)
 	}
 }
+
+func TestSceneAIResultDecodedCredentialNotReturned(t *testing.T) {
+	input := sceneAIInput{cfg: aiConfig{APIKey: "fixture-secret-value"}}
+	in := sceneAIRequest{Scope: "factory"}
+	good := `{"commands":[{"op":"setGround","groundColor":"#445566"}],"assumptions":["普通教学说明"]}`
+	if _, _, e := sceneAINormalize(input, in, good); e != nil {
+		t.Fatal("normal synthetic command rejected", e)
+	}
+	// A compatible JSON emitter can use Unicode escapes for ordinary strings.
+	// This fixture carries a dummy credential, not any actual provider value.
+	echoed := `{"commands":[{"op":"setGround","groundColor":"#445566"}],"assumptions":["\u0066ixture-secret-value"]}`
+	if _, _, e := sceneAINormalize(input, in, echoed); e == nil {
+		t.Fatal("decoded dummy credential should not be returned as a scene assumption")
+	}
+}

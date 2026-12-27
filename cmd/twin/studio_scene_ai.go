@@ -378,10 +378,45 @@ func sceneAIText(s string, n int) bool {
 	}
 	return true
 }
+
+// The provider returns a JSON string. A normal JSON encoder can escape
+// characters inside that string, so check decoded string values as well as the
+// raw chat response before any scene candidate is returned or stored.
+func sceneAIJSONHasCredential(raw []byte, key string) bool {
+	if key == "" {
+		return false
+	}
+	var v any
+	if json.Unmarshal(raw, &v) != nil {
+		return true
+	}
+	var has func(any) bool
+	has = func(x any) bool {
+		switch z := x.(type) {
+		case string:
+			return strings.Contains(z, key)
+		case []any:
+			for _, item := range z {
+				if has(item) {
+					return true
+				}
+			}
+		case map[string]any:
+			for k, item := range z {
+				if strings.Contains(k, key) || has(item) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return has(v)
+}
+
 func sceneAINormalize(out sceneAIInput, in sceneAIRequest, raw string) (sceneAIOutput, []json.RawMessage, error) {
 	bad := errors.New("AI 返回了无效、越界或非白名单命令")
 	var wire sceneAIOutput
-	if len(raw) > 64<<10 || sceneJSONUnique([]byte(raw)) != nil {
+	if len(raw) > 64<<10 || sceneJSONUnique([]byte(raw)) != nil || sceneAIJSONHasCredential([]byte(raw), out.cfg.APIKey) {
 		return wire, nil, bad
 	}
 	if _, e := sceneFields([]byte(raw), "commands", "assumptions"); e != nil || sceneDecode([]byte(raw), &wire) != nil || len(wire.Commands) < 1 || len(wire.Commands) > 100 || wire.Assumptions == nil || len(wire.Assumptions) > 12 {
