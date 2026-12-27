@@ -1,29 +1,20 @@
-# Render Blueprint：酸奶工厂 3D 数字孪生（薄后端 + SQLite）
-# 部署方式：把本目录推到 GitHub 仓库后，在 Render 控制台 New > Blueprint 选择该仓库；
-# 或 New > Web Service 手动填下面同样的 Build/Start 命令。
-# 注意：免费档文件系统是临时的，SQLite 配置在重新部署/实例重启后会回到种子数据；
-# 要长期持久化需付费 Persistent Disk 并把 TWIN_DB 指到挂载目录（见下方注释）。
+# Render Blueprint：数字孪生工厂 Studio 1.4.0（Go + SQLite）
+# 免费档文件系统临时，SQLite 重启回种子；只作验收，生产迁内网。
+# 仓库内二进制资产以 .b64 文本存储，构建时解码还原。
 services:
   - type: web
     name: yogurt-factory-twin
-    runtime: python
+    runtime: go
     plan: free
-    buildCommand: "python3 -m py_compile server.py app/*.py"
-    startCommand: "python3 server.py --host 0.0.0.0"
+    buildCommand: "for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
+    startCommand: "./twin --host 0.0.0.0"
     healthCheckPath: /api/health
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.12.7"
-      # 配置写口令：在 Render 控制台 Environment 里填（sync:false 不进仓库）。
-      # 不填时公网只读（health authMode=readonly-public，写操作 403），填了才能在后台保存。
+      - key: GO_VERSION
+        value: "1.23.4"
+      - key: TWIN_STUDIO_MODE
+        value: "demo"
       - key: TWIN_ADMIN_TOKEN
         sync: false
-      # 可选查看口令，默认不填=查看开放；填了大屏前端读不到点位，慎填（见 DEPLOY_FACTORY.md）。
       - key: TWIN_VIEW_TOKEN
         sync: false
-      # - key: TWIN_DB
-      #   value: /var/data/twin.db   # 挂 Persistent Disk 后启用
-    # disk:                        # 付费档持久化（可选）
-    #   name: twin-data
-    #   mountPath: /var/data
-    #   sizeGB: 1
