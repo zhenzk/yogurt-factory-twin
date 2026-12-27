@@ -208,3 +208,43 @@ body>header a{color:#4E5969}body>header a:hover{color:#165DFF}
 @media (max-width:760px){.hero-actions{grid-template-columns:1fr}}
 .hero-btn{justify-content:flex-start}
 .portable-page-actions{display:none!important}
+
+/* 运行页去组态入口：顶部主按钮 + 设备详情直达 */
+#goConfig{display:inline-flex;align-items:center;padding:0 16px;text-decoration:none}
+#configDevice{display:flex;align-items:center;justify-content:center;margin:8px 0;padding:8px 16px;text-decoration:none}
+#goHome{display:inline-flex;align-items:center;padding:0 14px;text-decoration:none;font-weight:500}
+.runtime-brand a.brand-mark{text-decoration:none;cursor:pointer}
+
+/* 运行/分享页大屏模式：全屏3D为主，顶部只留返回+全屏，点设备浮小卡 */
+body.panorama-shell{height:100dvh;display:block;overflow:hidden;background:#11161c}
+.panorama-top{position:fixed;inset:0 0 auto 0;z-index:20;min-height:0;padding:14px 18px;background:linear-gradient(rgba(8,12,16,.55),rgba(8,12,16,0));border-bottom:0;pointer-events:none}
+.panorama-top a,.panorama-top button{pointer-events:auto}
+.panorama-top .panorama-heading h1{color:#fff;font-size:18px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.panorama-top #runtimeFind,.panorama-top #dataBadge,.panorama-top #modeBadge,.panorama-top #health,.panorama-top #goConfig,.panorama-top #copyLink,.panorama-top #token{display:none!important}
+.panorama-top #goHome,.panorama-top #fullscreen,.panorama-top #backFactory{background:rgba(20,28,36,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:4px;min-height:34px;padding:0 14px;display:inline-flex;align-items:center;text-decoration:none;backdrop-filter:blur(6px)}
+.panorama-top #goHome:hover,.panorama-top #fullscreen:hover,.panorama-top #backFactory:hover{background:rgba(20,28,36,.8);color:#fff}
+.panorama-main{height:100dvh;padding:0;display:block}
+.panorama-stage,.panorama-stage.drawer-closed{display:block;height:100%}
+.panorama-scene{height:100%;border:0;border-radius:0;background:#11161c}
+.panorama-scene-head{display:none!important}
+.panorama-scene .scene-container{height:100%;background:#11161c}
+.panorama-footer{display:none!important}
+.panorama-shell .runtime-watermark{top:auto;bottom:14px;right:14px;background:rgba(20,28,36,.55);color:#dbe4ea;border-color:rgba(255,255,255,.2)}
+.panorama-shell .map-hint#sceneStatus{left:14px;bottom:14px;background:rgba(20,28,36,.55);color:#dbe4ea;border-color:rgba(255,255,255,.2)}
+/* 右侧面板改浮动小卡：只显示设备详情，目录/搜索/告警列表隐藏 */
+.panorama-drawer{position:fixed;right:16px;bottom:16px;z-index:30;width:min(320px,calc(100vw - 32px));max-height:min(62dvh,540px);display:flex;flex-direction:column;background:#fff;border:0;border-radius:8px;box-shadow:0 12px 36px rgba(0,0,0,.35);overflow:hidden}
+.panorama-drawer[hidden]{display:none!important}
+.panorama-drawer-head{padding:6px 8px 0;justify-content:flex-end}
+.panorama-drawer-head>div{display:none}
+.panorama-drawer .drawer-tabs,.panorama-drawer #devicePanel,.panorama-drawer #alarmPanel{display:none!important}
+.panorama-drawer .live-detail{border-top:0;max-height:none;min-height:0;overflow:auto;padding:2px 16px 16px}
+.panorama-drawer .device-identity,.panorama-drawer #runtimeSampleDetail{display:none!important}
+.panorama-drawer .point-title{margin:10px 0 6px}
+@media(max-width:780px){
+  .panorama-shell{height:100dvh}
+  .panorama-main{padding:0}
+  .panorama-scene{height:100%;min-height:0}
+  .panorama-top{padding:10px 12px}
+  .panorama-top .panorama-heading h1{font-size:15px;max-width:38vw}
+  .panorama-drawer{right:12px;left:12px;bottom:12px;width:auto}
+}
