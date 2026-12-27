@@ -3,14 +3,21 @@
 services:
   twin:
     build: .
-    container_name: yogurt-factory-twin
-    ports: ["8080:8080"]          # 内网访问 http://<服务器IP>:8080/index.html
+    container_name: factory-twin-studio
+    ports: ["8080:8080"]          # 内网访问 http://<服务器IP>:8080/platform.html
     environment:
       HOST: "0.0.0.0"
       PORT: "8080"
       TWIN_DB: "/app/data/twin.db"
+      # 工厂正式默认；仅独立演示实例显式设 demo
+      TWIN_STUDIO_MODE: "${TWIN_STUDIO_MODE:-production}"
+      # AI建模可选；模型服务凭据仅在管理员界面内存配置
+      TWIN_AI_ALLOW_LOOPBACK: "${TWIN_AI_ALLOW_LOOPBACK:-0}"
+      TWIN_AI_ALLOWED_ORIGINS: "${TWIN_AI_ALLOWED_ORIGINS:-}"
+      TWIN_BLENDER_EXECUTABLE: "${TWIN_BLENDER_EXECUTABLE:-}"
+      TWIN_BLENDER_MCP_EXECUTABLE: "${TWIN_BLENDER_MCP_EXECUTABLE:-}"
       # 配置写口令（强烈建议内网也设）：.env 里写 TWIN_ADMIN_TOKEN=自设口令
-      TWIN_ADMIN_TOKEN: "${TWIN_ADMIN_TOKEN:-}"
+      TWIN_ADMIN_TOKEN: "${TWIN_ADMIN_TOKEN:?Set a strong admin token in .env}"
       # 可选查看口令：设了之后配置类 GET 需带口令，大屏前端不带口令会读不到点位；
       # 仅在反向代理能为大屏注入 X-Twin-Token 头时启用，默认留空=查看开放。
       TWIN_VIEW_TOKEN: "${TWIN_VIEW_TOKEN:-}"
@@ -21,7 +28,7 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=3)"]
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
       interval: 30s
       timeout: 5s
       start_period: 10s

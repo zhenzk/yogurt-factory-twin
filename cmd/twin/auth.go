@@ -1,0 +1,106 @@
+package main
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"os"
+	"strings"
+)
+
+const readonlyHint = "公网只读模式：服务端未设置 TWIN_ADMIN_TOKEN，配置写操作已被拒绝。请在 Render 控制台该服务的 Environment 中添加环境变量 TWIN_ADMIN_TOKEN（自设口令）并重启/重新部署，然后在后台页顶部填入同一口令再保存。"
+const adminHint = "需要配置口令：请在后台页顶部填入服务端环境变量 TWIN_ADMIN_TOKEN 对应的口令后重试。"
+const viewHint = "需要查看口令：服务端已设置 TWIN_VIEW_TOKEN，请带 X-Twin-Token 请求头（view 或 admin 口令）。"
+
+func adminToken() string { return strings.TrimSpace(os.Getenv("TWIN_ADMIN_TOKEN")) }
+func viewToken() string  { return strings.TrimSpace(os.Getenv("TWIN_VIEW_TOKEN")) }
+func isRender() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("RENDER")))
+	return v != "" && v != "0" && v != "false" && v != "no" && v != "off"
+}
+func authMode() string {
+	if adminToken() != "" {
+		return "admin-token"
+	}
+	if isRender() {
+		return "readonly-public"
+	}
+	return "open-local"
+}
+func extractToken(r *http.Request) string {
+	if t := strings.TrimSpace(r.Header.Get("X-Twin-Token")); t != "" {
+		return t
+	}
+	a := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(a) > 7 && strings.EqualFold(a[:7], "bearer ") {
+		return strings.TrimSpace(a[7:])
+	}
+	return ""
+}
+func match(given, expected string) bool {
+	return expected != "" && given != "" && subtle.ConstantTimeCompare([]byte(given), []byte(expected)) == 1
+}
+
+type authErr struct {
+	status int
+	msg    string
+	code   string
+}
+
+func checkWrite(r *http.Request) (string, *authErr) {
+	if !studioAccountActive(r) {
+		return "", &authErr{403, errStudioAccountRevoked.Error(), "account_session_revoked"}
+	}
+	if a, ok := studioAccountWho(r); ok {
+		return "account:" + a.Username, nil
+	}
+	if adminToken() != "" {
+		if match(extractToken(r), adminToken()) {
+			return "admin", nil
+		}
+		return "", &authErr{403, adminHint, "admin_token_required"}
+	}
+	if isRender() {
+		return "", &authErr{403, readonlyHint, "readonly_public"}
+	}
+	return "anonymous-local", nil
+}
+func checkRead(r *http.Request) (string, *authErr) {
+	if !studioAccountActive(r) {
+		return "", &authErr{403, errStudioAccountRevoked.Error(), "account_session_revoked"}
+	}
+	if a, ok := studioAccountWho(r); ok {
+		return "account:" + a.Username, nil
+	}
+	if viewToken() == "" {
+		return "viewer", nil
+	}
+	t := extractToken(r)
+	if match(t, adminToken()) {
+		return "admin", nil
+	}
+	if match(t, viewToken()) {
+		return "viewer", nil
+	}
+	return "", &authErr{403, viewHint, "view_token_required"}
+}
+func checkAudit(r *http.Request) (string, *authErr) {
+	if !studioAccountActive(r) {
+		return "", &authErr{403, errStudioAccountRevoked.Error(), "account_session_revoked"}
+	}
+	if a, ok := studioAccountWho(r); ok {
+		return "account:" + a.Username, nil
+	}
+	if adminToken() != "" {
+		if match(extractToken(r), adminToken()) {
+			return "admin", nil
+		}
+		return "", &authErr{403, adminHint, "admin_token_required"}
+	}
+	if isRender() {
+		return "", &authErr{403, readonlyHint, "readonly_public"}
+	}
+	return "anonymous-local", nil
+}
+func deny(w http.ResponseWriter, e *authErr) {
+	writeJSON(w, e.status, map[string]any{"ok": false, "error": e.msg, "code": e.code, "authMode": authMode()})
+}

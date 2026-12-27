@@ -1,0 +1,585 @@
+package main
+
+import (
+	"bytes"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
+	"math"
+	"net"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const studioMaxAsset = 24 << 20
+const studioMaxTotal = 512 << 20
+
+var studioSlots = make(chan struct{}, 2)
+var studioIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
+var studioColorPattern = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
+var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
+
+type StudioTile struct {
+	ID, Name, Kind                           string
+	X, Z, W, D, Rotation                     int
+	Color, Model, Texture                    string
+	Devices                                  []StudioTile
+	Points                                   []StudioPoint
+	ModelScale, ModelY, Roughness, Metalness float64
+	CustomMaterial                           bool
+	SimMode                                  string
+	SimCycleSec, SimSeed                     int
+}
+type StudioFactory struct {
+	ID, Name, Description, GroundColor, GroundTexture string
+	Revision                                          int
+	CellSize                                          float64
+	Workshops                                         []StudioTile
+}
+type StudioAsset struct {
+	ID, Name, Kind string
+	Size           int
+	URL            string
+}
+
+func (s *Server) initStudio() error { return studioMigrate(s.db) }
+func studioID() (string, error) {
+	b := make([]byte, 16)
+	_, e := rand.Read(b)
+	return hex.EncodeToString(b), e
+}
+func studioName(n string, max int) bool {
+	return strings.TrimSpace(n) != "" && utf8.RuneCountInString(n) <= max
+}
+func studioReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	d := json.NewDecoder(r.Body)
+	d.DisallowUnknownFields()
+	if e := d.Decode(dst); e != nil {
+		return e
+	}
+	var trailing any
+	if e := d.Decode(&trailing); e != io.EOF {
+		return errors.New("请求必须是单个 JSON 对象")
+	}
+	return nil
+}
+func (s *Server) studioAssetKind(id string) string {
+	if id == "" {
+		return ""
+	}
+	if strings.HasPrefix(id, "builtin:") {
+		return studioBuiltinKind(id)
+	}
+	var k string
+	if !studioIDPattern.MatchString(id) || s.db.QueryRow("SELECT kind FROM studio_assets WHERE id=?", id).Scan(&k) != nil {
+		return "invalid"
+	}
+	return k
+}
+func (s *Server) validateStudio(f *StudioFactory) error {
+	return validateStudioAssets(f, s.studioAssetKind)
+}
+func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) error {
+	if !studioName(f.Name, 80) || utf8.RuneCountInString(f.Description) > 1000 {
+		return errors.New("名称需 1–80 字，说明最多 1000 字")
+	}
+	if f.CellSize < 1 || f.CellSize > 100 || math.IsInf(f.CellSize, 0) || math.IsNaN(f.CellSize) {
+		return errors.New("网格边长须为 1–100 米")
+	}
+	if !studioColorPattern.MatchString(f.GroundColor) {
+		return errors.New("地面颜色格式无效")
+	}
+	if f.GroundTexture != "" && kindLookup(f.GroundTexture) != "texture" {
+		return errors.New("地面贴图不存在")
+	}
+	if len(f.Workshops) > 120 {
+		return errors.New("单厂最多 120 个车间/区域")
+	}
+	ids := map[string]bool{}
+	count := 0
+	pointCount := 0
+	kinds := map[string]string{}
+	asset := func(id, k string) bool {
+		if id == "" {
+			return true
+		}
+		v, ok := kinds[id]
+		if !ok {
+			v = kindLookup(id)
+			kinds[id] = v
+		}
+		return v == k
+	}
+	var check func([]StudioTile, bool) error
+	check = func(tiles []StudioTile, ws bool) error {
+		if !ws && len(tiles) > 250 {
+			return errors.New("每车间最多 250 台设备")
+		}
+		for i, t := range tiles {
+			count++
+			if count > 3000 {
+				return errors.New("单厂车间和设备总数最多 3000")
+			}
+			if !studioIDPattern.MatchString(t.ID) || ids[t.ID] {
+				return errors.New("对象 ID 无效或重复")
+			}
+			ids[t.ID] = true
+			if !studioName(t.Name, 80) || !studioColorPattern.MatchString(t.Color) {
+				return errors.New("对象名称或颜色无效")
+			}
+			if t.X < -100000 || t.X > 100000 || t.Z < -100000 || t.Z > 100000 || t.W < 1 || t.W > 64 || t.D < 1 || t.D > 64 {
+				return errors.New("对象坐标或占地越界")
+			}
+			if t.Rotation < 0 || t.Rotation > 359 {
+				return errors.New("旋转须为 0–359°")
+			}
+			if t.ModelScale != 0 && (t.ModelScale < .1 || t.ModelScale > 2 || math.IsNaN(t.ModelScale) || math.IsInf(t.ModelScale, 0)) {
+				return errors.New("模型缩放须为 0.1–2 倍")
+			}
+			if t.ModelY < -20 || t.ModelY > 20 || math.IsNaN(t.ModelY) {
+				return errors.New("模型高度偏移须为 ±20 米")
+			}
+			if t.CustomMaterial && (t.Roughness < 0 || t.Roughness > 1 || t.Metalness < 0 || t.Metalness > 1 || math.IsNaN(t.Roughness) || math.IsNaN(t.Metalness)) {
+				return errors.New("材质粗糙度/金属度须为 0–1")
+			}
+			if e := validateStudioSim(t); e != nil {
+				return e
+			}
+			if len(t.Points) > 32 {
+				return errors.New("每个对象最多 32 个数据点")
+			}
+			pointIDs := map[string]bool{}
+			for _, p := range t.Points {
+				pointCount++
+				if pointCount > 10000 {
+					return errors.New("单厂点位配置最多 10000 个")
+				}
+				if pointIDs[p.ID] {
+					return errors.New("同对象点位编号重复")
+				}
+				pointIDs[p.ID] = true
+				if e := validateStudioPoint(p); e != nil {
+					return e
+				}
+			}
+			if !asset(t.Model, "model") || !asset(t.Texture, "texture") {
+				return errors.New("模型或贴图不存在")
+			}
+			for j := 0; j < i; j++ {
+				u := tiles[j]
+				if t.X < u.X+u.W && u.X < t.X+t.W && t.Z < u.Z+u.D && u.Z < t.Z+t.D {
+					return fmt.Errorf("%s 与 %s 占地重叠", t.Name, u.Name)
+				}
+			}
+			if t.Kind != "" && t.Kind != "workshop" && t.Kind != "equipment" {
+				return errors.New("无效对象类型")
+			}
+			if !ws && t.Kind == "workshop" {
+				return errors.New("设备网格不能嵌套车间")
+			}
+			if ws && t.Kind != "equipment" {
+				if e := check(t.Devices, false); e != nil {
+					return e
+				}
+			} else if len(t.Devices) > 0 {
+				return errors.New("设备下不能再嵌套设备")
+			}
+		}
+		return nil
+	}
+	return check(f.Workshops, true)
+}
+func studioWriteAccess(r *http.Request) *authErr {
+	_, e := checkWrite(r)
+	if e != nil {
+		return e
+	}
+	if adminToken() == "" {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+			return &authErr{403, "内网远程编辑需要服务器设置 TWIN_ADMIN_TOKEN", "admin_token_required"}
+		}
+	}
+	return nil
+}
+func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
+	p := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/studio"), "/")
+	assetHead := r.Method == http.MethodHead && (strings.HasPrefix(p, "assets/") || (strings.HasPrefix(p, "runtime/") && strings.Count(p, "/") == 3 && strings.Contains(p, "/asset/")))
+	if r.Method == http.MethodGet || assetHead {
+		if _, e := checkRead(r); e != nil {
+			deny(w, e)
+			return
+		}
+	} else {
+		if e := studioWriteAccess(r); e != nil {
+			deny(w, e)
+			return
+		}
+	}
+	if (r.Method == http.MethodGet || assetHead) && (p == "factories" || strings.HasPrefix(p, "factories/") || p == "assets" || strings.HasPrefix(p, "assets/")) {
+		if e := studioWriteAccess(r); e != nil {
+			deny(w, e)
+			return
+		}
+	}
+	switch {
+	case p == "portable" || strings.HasPrefix(p, "portable/"):
+		s.studioPortableRoute(w, r, p)
+		return
+	case p == "onboarding" || strings.HasPrefix(p, "onboarding/"):
+		s.studioOnboardingRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "scene-ai/"):
+		s.studioSceneAIRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "scene/"):
+		s.studioSceneRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "ai/"):
+		s.studioAIRoute(w, r, p)
+		return
+	case p == "ops":
+		s.studioOpsRoute(w, r)
+		return
+	case p == "templates":
+		s.studioTemplateRoute(w, r)
+		return
+	case p == "published" && r.Method == http.MethodGet:
+		s.studioPublishedList(w, r)
+		return
+	case strings.HasPrefix(p, "runtime/"):
+		s.studioRuntimeRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "release-archive/"):
+		s.studioReleaseArchiveRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "creation/"):
+		s.studioCreationRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "releases/"):
+		s.studioReleaseRoute(w, r, p)
+		return
+	case p == "factories" && r.Method == http.MethodGet:
+		rows, e := s.db.Query("SELECT f.id,f.name,f.revision,f.updated_at,coalesce(h.active_version,0),coalesce(h.generation,0),coalesce(v.enabled,0),coalesce(v.release_version,0),coalesce(v.release_generation,0),coalesce(c.creator,'历史记录 · 创建人未知'),coalesce(c.created_at,'') FROM studio_factories f LEFT JOIN studio_creation c ON c.factory_id=f.id AND c.object_id='@factory' LEFT JOIN studio_release_heads h ON h.factory_id=f.id LEFT JOIN studio_visits v ON v.factory_id=f.id ORDER BY f.updated_at DESC LIMIT 200")
+		if e != nil {
+			errJSON(w, 500, "工厂列表读取失败")
+			return
+		}
+		defer rows.Close()
+		out := []map[string]any{}
+		for rows.Next() {
+			var id, n, at, creator, createdAt string
+			var rev, active, gen, visitEnabled, visitVersion, visitGeneration int
+			if e := rows.Scan(&id, &n, &rev, &at, &active, &gen, &visitEnabled, &visitVersion, &visitGeneration, &creator, &createdAt); e != nil {
+				errJSON(w, 500, "工厂列表读取失败")
+				return
+			}
+			visitState := "off"
+			if visitAccessReady() && active > 0 {
+				if visitEnabled == 1 && visitVersion == active && visitGeneration == gen {
+					visitState = "open"
+				} else if visitVersion > 0 && (visitVersion != active || visitGeneration != gen) {
+					visitState = "review"
+				}
+			}
+			out = append(out, map[string]any{"ID": id, "Name": n, "Revision": rev, "UpdatedAt": at, "ActiveVersion": active, "Generation": gen, "VisitState": visitState, "Creator": creator, "CreatedAt": createdAt})
+		}
+		if rows.Err() != nil {
+			errJSON(w, 500, "工厂列表读取失败")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"factories": out})
+	case p == "factories" && r.Method == http.MethodPost:
+		var f StudioFactory
+		if e := studioReadJSON(w, r, &f); e != nil {
+			errJSON(w, 400, e.Error())
+			return
+		}
+		f.ID = ""
+		f.Revision = 1
+		if f.Workshops == nil {
+			f.Workshops = []StudioTile{}
+		}
+		if e := s.validateStudio(&f); e != nil {
+			errJSON(w, 400, e.Error())
+			return
+		}
+		id, e := studioID()
+		if e != nil {
+			errJSON(w, 500, "无法创建工厂 ID")
+			return
+		}
+		f.ID = id
+		data, _ := json.Marshal(f)
+		s.writeMu.Lock()
+		defer s.writeMu.Unlock()
+		if !studioAccountRecheck(w, r) {
+			return
+		}
+		var count int
+		if e = s.db.QueryRow("SELECT count(*) FROM studio_factories").Scan(&count); e != nil {
+			errJSON(w, 500, "无法读取工厂数量")
+			return
+		}
+		if count >= 200 {
+			errJSON(w, 409, "本实例已达 200 座工厂上限")
+			return
+		}
+		tx, e := s.db.Begin()
+		if e != nil {
+			errJSON(w, 500, "无法开始事务")
+			return
+		}
+		defer tx.Rollback()
+		_, e = tx.Exec("INSERT INTO studio_factories VALUES(?,?,?,?,?)", f.ID, f.Name, f.Revision, string(data), time.Now().UTC().Format(time.RFC3339))
+		if e != nil {
+			errJSON(w, 500, "创建工厂失败")
+			return
+		}
+		if e = studioRecordCreation(tx, r, f, nil); e != nil {
+			errJSON(w, 500, "归属记录失败，创建未提交")
+			return
+		}
+		if e = studioAudit(tx, r, "create-factory", f.ID, f.Revision, 0); e != nil {
+			errJSON(w, 500, "审计失败，创建未提交")
+			return
+		}
+		if e = tx.Commit(); e != nil {
+			errJSON(w, 500, "创建未提交")
+			return
+		}
+		writeJSON(w, 201, f)
+	case strings.HasPrefix(p, "factories/"):
+		id := strings.TrimPrefix(p, "factories/")
+		if !studioIDPattern.MatchString(id) {
+			errJSON(w, 404, "工厂不存在")
+			return
+		}
+		if r.Method == http.MethodGet || assetHead {
+			var data string
+			e := s.db.QueryRow("SELECT document FROM studio_factories WHERE id=?", id).Scan(&data)
+			if errors.Is(e, sql.ErrNoRows) {
+				errJSON(w, 404, "工厂不存在")
+				return
+			}
+			if e != nil {
+				errJSON(w, 500, "读取工厂失败")
+				return
+			}
+			var f StudioFactory
+			if json.Unmarshal([]byte(data), &f) != nil {
+				errJSON(w, 500, "工厂数据损坏")
+				return
+			}
+			writeJSON(w, 200, f)
+		} else if r.Method == http.MethodPut {
+			var f StudioFactory
+			if e := studioReadJSON(w, r, &f); e != nil {
+				errJSON(w, 400, e.Error())
+				return
+			}
+			if f.ID != id || f.Revision < 1 {
+				errJSON(w, 400, "工厂 ID/版本无效")
+				return
+			}
+			s.writeMu.Lock()
+			defer s.writeMu.Unlock()
+			if !studioAccountRecheck(w, r) {
+				return
+			}
+			if e := s.saveStudioDraftLocked(r, &f, "save-draft"); e != nil {
+				errJSON(w, e.status, e.message)
+				return
+			}
+			writeJSON(w, 200, f)
+		} else {
+			errJSON(w, 405, "不支持的方法")
+		}
+	case p == "assets" && r.Method == http.MethodGet:
+		assets := []StudioAsset{}
+		for _, n := range studioBuiltins {
+			a, _ := s.studioBuiltinMeta("builtin:" + n)
+			assets = append(assets, a)
+		}
+		if a, ok := s.studioBuiltinMeta(studioConcreteTexture); ok {
+			assets = append(assets, a)
+		}
+		rows, e := s.db.Query("SELECT id,name,kind,size FROM studio_assets ORDER BY created_at DESC")
+		if e != nil {
+			errJSON(w, 500, "资产读取失败")
+			return
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var a StudioAsset
+			if e := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Size); e != nil {
+				errJSON(w, 500, "资产读取失败")
+				return
+			}
+			a.URL = "/api/studio/assets/" + a.ID
+			assets = append(assets, a)
+		}
+		if rows.Err() != nil {
+			errJSON(w, 500, "资产读取失败")
+			return
+		}
+		writeJSON(w, 200, map[string]any{"assets": assets, "maxAssetBytes": studioMaxAsset, "maxTotalBytes": studioMaxTotal})
+	case p == "assets" && r.Method == http.MethodPost:
+		s.studioUpload(w, r)
+	case strings.HasPrefix(p, "assets/") && (r.Method == http.MethodGet || assetHead):
+		id := strings.TrimPrefix(p, "assets/")
+		if !studioIDPattern.MatchString(id) {
+			errJSON(w, 404, "资产不存在")
+			return
+		}
+		release, ok := studioAcquireAssetRead(w, r)
+		if !ok {
+			return
+		}
+		defer release()
+		a, e := studioReadBoundedAsset(r.Context(), s.db, id, 0, "")
+		if errors.Is(e, sql.ErrNoRows) {
+			errJSON(w, 404, "资产不存在")
+			return
+		}
+		if errors.Is(e, errAssetInvalidMetadata) {
+			errJSON(w, 422, "历史资产元数据无效，请替换")
+			return
+		}
+		if e != nil {
+			errJSON(w, 500, "资产读取失败")
+			return
+		}
+		if a.Kind == "model" {
+			if e := s.studioAssetQuality(id, a.Blob); e != nil {
+				errJSON(w, 422, e.Error())
+				return
+			}
+		}
+		mime, blob := a.MIME, a.Blob
+		w.Header().Set("Content-Type", mime)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private,max-age=3600")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+		http.ServeContent(w, r, id, time.Time{}, bytes.NewReader(blob))
+	default:
+		errJSON(w, 404, "unknown studio api")
+	}
+}
+func (s *Server) studioUpload(w http.ResponseWriter, r *http.Request) {
+	select {
+	case studioSlots <- struct{}{}:
+		defer func() { <-studioSlots }()
+	default:
+		errJSON(w, 429, "上传繁忙，请稍后再试")
+		return
+	}
+	kind := r.URL.Query().Get("kind")
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	if !studioName(name, 160) {
+		errJSON(w, 400, "文件名无效")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, studioMaxAsset)
+	b, e := io.ReadAll(r.Body)
+	if e != nil {
+		errJSON(w, 413, "资产超过 24 MiB 或上传中断")
+		return
+	}
+	mime := ""
+	switch kind {
+	case "model":
+		if e = studioCheckGLB(b); e != nil {
+			errJSON(w, 400, e.Error())
+			return
+		}
+		mime = "model/gltf-binary"
+	case "texture":
+		if len(b) > 8<<20 {
+			errJSON(w, 413, "贴图最多 8 MiB")
+			return
+		}
+		cfg, format, e := image.DecodeConfig(bytes.NewReader(b))
+		if e != nil || cfg.Width < 1 || cfg.Height < 1 || cfg.Width > 4096 || cfg.Height > 4096 || (format != "png" && format != "jpeg") {
+			errJSON(w, 400, "仅支持不超过 4096×4096 的 PNG/JPEG")
+			return
+		}
+		if _, _, e := image.Decode(bytes.NewReader(b)); e != nil {
+			errJSON(w, 400, "贴图损坏")
+			return
+		}
+		mime = "image/" + format
+	default:
+		errJSON(w, 400, "资产类型必须是 model 或 texture")
+		return
+	}
+	id, e := studioID()
+	if e != nil {
+		errJSON(w, 500, "资产 ID 生成失败")
+		return
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if !studioAccountRecheck(w, r) {
+		return
+	}
+	var total, count int64
+	if e = s.db.QueryRow("SELECT coalesce(sum(size),0),count(*) FROM studio_assets").Scan(&total, &count); e != nil {
+		errJSON(w, 500, "无法读取资产容量")
+		return
+	}
+	if total+int64(len(b)) > studioMaxTotal || count >= 500 {
+		errJSON(w, 409, "本实例容量已满（512 MiB / 500 个）")
+		return
+	}
+	tx, e := s.db.Begin()
+	if e != nil {
+		errJSON(w, 500, "无法开始事务")
+		return
+	}
+	defer tx.Rollback()
+	_, e = tx.Exec("INSERT INTO studio_assets VALUES(?,?,?,?,?,?,?)", id, name, kind, mime, b, len(b), time.Now().UTC().Format(time.RFC3339))
+	if e != nil {
+		errJSON(w, 500, "资产保存失败")
+		return
+	}
+	if e = studioAudit(tx, r, "upload-"+kind, id, 0, 0); e != nil {
+		errJSON(w, 500, "审计失败，资产未提交")
+		return
+	}
+	if e = tx.Commit(); e != nil {
+		errJSON(w, 500, "资产未提交")
+		return
+	}
+	writeJSON(w, 201, StudioAsset{id, name, kind, len(b), "/api/studio/assets/" + id})
+}
+func studioBuiltinName(stem string) string {
+	switch stem {
+	case "factorybuilding":
+		return "通用生产厂房"
+	case "energybuilding":
+		return "能源动力房"
+	case "warehousebuilding":
+		return "仓储物流建筑"
+	case "sanitaryskid":
+		return "通用卫生泵阀工艺撬"
+	case "cipdualskid":
+		return "通用双罐CIP清洗模块"
+	case "platecoolerskid":
+		return "通用板式换热循环模块"
+	case "palletrack":
+		return "通用三层托盘货架"
+	}
+	return stem
+}

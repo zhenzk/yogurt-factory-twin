@@ -1,0 +1,22 @@
+/* Local operational capacity report, not a marketing dashboard. */
+.ops-capacity{margin:16px 0 20px;padding:18px;border:1px solid var(--line,#384c55);border-radius:10px;background:#1b292f}
+.ops-capacity-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.ops-capacity-top h2{margin:0 0 4px;font-size:17px}.ops-capacity-top p{margin:0;color:#a8bdc2;font-size:12px;line-height:1.6}
+.capacity-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:14px}
+.capacity-tile{border:1px solid #3b4e55;padding:12px;border-radius:8px;min-width:0;background:#17252b}
+.capacity-tile strong{display:block;margin:8px 0 6px;font-size:17px;overflow-wrap:anywhere}
+.capacity-line{display:flex;gap:8px;justify-content:space-between;align-items:center;font-size:12px;color:#b6c9ce}
+.capacity-track{height:6px;background:#344a51;border-radius:999px;overflow:hidden;margin-top:9px}
+.capacity-track span{display:block;height:100%;background:#6db5ad;border-radius:999px}
+.capacity-tile[data-state=warning] .capacity-track span,.capacity-tile[data-state=rolling] .capacity-track span{background:#e5bc6d}
+.capacity-tile[data-state=full] .capacity-track span,.capacity-tile[data-state=critical] .capacity-track span{background:#ed8383}
+.capacity-warning{margin:10px 0;padding:11px;border-left:3px solid #d8b068;background:#51452c;color:#f0dba6;border-radius:4px;line-height:1.65;font-size:13px}
+.capacity-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:12px}
+.capacity-meta-card{padding:13px;border:1px solid #3c5157;background:#19282e;border-radius:8px;min-width:0}
+.capacity-meta-card h3{margin:0 0 9px;font-size:14px}.capacity-meta-card p{margin:4px 0;line-height:1.65;font-size:12px;color:#b9ced2;overflow-wrap:anywhere}
+.capacity-meta-card strong{color:#e6efee;font-size:16px}
+.capacity-releases{display:grid;gap:4px;margin-top:10px}
+.capacity-releases a{display:flex;justify-content:space-between;gap:10px;color:#c6e4df;text-decoration:underline;text-underline-offset:3px;line-height:1.6;font-size:13px;overflow-wrap:anywhere}
+.capacity-policy{margin-top:13px;padding:10px;border-top:1px solid #40545a;color:#b7cbce;line-height:1.7;font-size:12px}
+.capacity-policy b{color:#f1e2a8}
+@media(max-width:390px){.ops-capacity{padding:12px}.capacity-limits,.capacity-meta{grid-template-columns:minmax(0,1fr)}.ops-capacity-top button{width:100%}}

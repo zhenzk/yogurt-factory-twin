@@ -3,3 +3,9 @@ data/*.db-wal
 data/*.db-shm
 __pycache__/
 .env
+*.exe
+data/
+docs/reviews/
+*.db
+*.db-wal
+*.db-shm
