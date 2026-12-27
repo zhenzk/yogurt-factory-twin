@@ -176,6 +176,9 @@ func aiAllowedOrigin(origin string) bool {
 	return false
 }
 
+// Only a TEMP test build can turn this on. No environment variable enables Render internal network access.
+var renderAIAllowLoopbackForTest bool
+
 func aiURL(raw string) (aiEndpoint, error) {
 	var blank aiEndpoint
 	u, host, port, origin, e := aiParseURL(raw)
@@ -184,7 +187,15 @@ func aiURL(raw string) (aiEndpoint, error) {
 	}
 	loop := host == "localhost" || host == "127.0.0.1" || host == "::1"
 	allow := aiAllowedOrigin(origin)
-	ep := aiEndpoint{url: u, host: host, port: port, origin: origin, loopback: loop && os.Getenv("TWIN_AI_ALLOW_LOOPBACK") == "1", allowPrivate: allow}
+	loopOK := loop && os.Getenv("TWIN_AI_ALLOW_LOOPBACK") == "1"
+	if isRender() {
+		allow = false
+		loopOK = renderAIAllowLoopbackForTest && loopOK
+		if !loopOK && (u.Scheme != "https" || port != "443" || loop) {
+			return blank, errors.New("默认只允许 HTTPS 公网域名")
+		}
+	}
+	ep := aiEndpoint{url: u, host: host, port: port, origin: origin, loopback: loopOK, allowPrivate: allow}
 	if loop && !ep.loopback {
 		return blank, errors.New("本地 AI 测试未获允许（TWIN_AI_ALLOW_LOOPBACK=1）")
 	}

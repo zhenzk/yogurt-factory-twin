@@ -41,6 +41,7 @@ type studioAccountSession struct {
 	Expires time.Time
 	Ctx     context.Context
 	Cancel  context.CancelFunc
+	AI      *studioAI // Render only, private to the authenticated session digest.
 }
 type studioAccountContextKey struct{}
 type studioAccountGuardKey struct{}

@@ -106,8 +106,8 @@ func studioHTTPBoundary(r *http.Request) *authErr {
 				}
 			}
 		}
-		if strings.HasPrefix(p, "/api/studio/ai/") || strings.HasPrefix(p, "/api/studio/scene-ai/") || strings.HasPrefix(p, "/api/studio/release-archive/") || (!strings.HasPrefix(p, "/api/studio/") && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions) {
-			return &authErr{403, "公开演示不启用外部AI、私有实例归档或旧数据写入", "demo_feature_disabled"}
+		if strings.HasPrefix(p, "/api/studio/release-archive/") || (!strings.HasPrefix(p, "/api/studio/") && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions) {
+			return &authErr{403, "公开演示不启用私有实例归档或旧数据写入", "demo_feature_disabled"}
 		}
 	}
 	if adminToken() == "" && !isRender() && !studioDirectLoopback(r) {

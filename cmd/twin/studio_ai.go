@@ -43,6 +43,7 @@ type aiJob struct {
 	importing bool
 }
 type studioAI struct {
+	sessionScoped bool
 	mu            sync.Mutex
 	root          string
 	cfg           aiConfig
@@ -128,6 +129,9 @@ func aiReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 func aiCredentialTransport(r *http.Request) bool {
+	if isRender() {
+		return studioApprovedAccountTransport(r)
+	}
 	if r.TLS != nil {
 		return true
 	}
@@ -136,7 +140,12 @@ func aiCredentialTransport(r *http.Request) bool {
 }
 func (a *studioAI) configViewLocked() map[string]any {
 	paths := studioAIPaths(a.root)
-	return map[string]any{"enabled": true, "adminOnly": true, "baseURL": a.cfg.BaseURL, "model": a.cfg.Model, "keyConfigured": a.cfg.APIKey != "", "providerTested": a.tested, "workerAvailable": paths.worker != "", "blenderAvailable": paths.blender != "", "scriptAvailable": paths.script != "", "protocol": "2025-06-18", "transport": "stdio", "credentialStorage": "memory", "planTTLMinutes": int(aiPlanTTL / time.Minute), "jobTTLMinutes": int(aiJobTTL / time.Minute), "maxJobs": aiMaxJobs, "maxGLBBytes": studioai.MaxGLBBytes, "maxComponents": studioai.MaxParts}
+	if a.sessionScoped {
+		paths.worker = ""
+		paths.blender = ""
+		paths.script = ""
+	}
+	return map[string]any{"sessionScoped": a.sessionScoped, "layoutOnly": a.sessionScoped, "enabled": true, "adminOnly": true, "baseURL": a.cfg.BaseURL, "model": a.cfg.Model, "keyConfigured": a.cfg.APIKey != "", "providerTested": a.tested, "workerAvailable": paths.worker != "", "blenderAvailable": paths.blender != "", "scriptAvailable": paths.script != "", "protocol": "2025-06-18", "transport": "stdio", "credentialStorage": "memory", "planTTLMinutes": int(aiPlanTTL / time.Minute), "jobTTLMinutes": int(aiJobTTL / time.Minute), "maxJobs": aiMaxJobs, "maxGLBBytes": studioai.MaxGLBBytes, "maxComponents": studioai.MaxParts}
 }
 func (a *studioAI) configRoute(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -272,6 +281,11 @@ func (a *studioAI) providerRoute(w http.ResponseWriter, r *http.Request, kind st
 	if kind != "plan" && !studioFinishSmallBody(w, r) {
 		return
 	}
+	permit, allowed := renderAIProviderPermit(w)
+	if !allowed {
+		return
+	}
+	defer permit()
 	var prompt, previousID string
 	if kind == "plan" {
 		var in struct {
@@ -796,15 +810,20 @@ func (c *aiCapture) Write(p []byte) (int, error) {
 }
 
 func (s *Server) studioAIRoute(w http.ResponseWriter, r *http.Request, p string) {
+	w.Header().Set("Cache-Control", "no-store")
 	// AI credentials and every generated artifact require an actual configured
 	// admin token, including direct localhost; normal viewer tokens never pass.
 	if !studioNamedOrRecovery(r) {
 		errJSON(w, 403, "AI 建模需要登录维护账号或提供恢复口令")
 		return
 	}
-	a := s.ai
+	if isRender() && p != "ai/config" && p != "ai/models" && p != "ai/test" {
+		errJSON(w, 403, "公开云端仅支持当前会话AI配置、连通测试和模板场景布局；GLB生成与入库需本地Blender")
+		return
+	}
+	a := s.studioAIForRequest(r)
 	if a == nil {
-		errJSON(w, 503, "AI 建模模块尚未启动")
+		errJSON(w, 503, "AI 建模模块尚未启动或当前会话已失效")
 		return
 	}
 	switch p {

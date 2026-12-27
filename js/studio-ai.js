@@ -20,15 +20,15 @@ function progress(){
 function controls(){
  const tested=!!cfg?.providerTested&&!configDirty,allowed=!!cfg,canBuild=allowed&&!!planID&&cfg.workerAvailable&&cfg.blenderAvailable&&!isRunning();
  for(const id of ['aiSaveConfig','aiListModels','aiTestModel','aiBaseURL','aiAPIKey','aiModel','aiClearKey','aiModelList'])$(id).disabled=busy||!allowed||isRunning();
- $('aiPlanNew').disabled=busy||!tested||isRunning();$('aiPlanRevise').disabled=busy||!tested||!planID||isRunning();
+ $('aiPlanNew').disabled=busy||!tested||isRunning()||!!cfg?.layoutOnly;$('aiPlanRevise').disabled=busy||!tested||!planID||isRunning()||!!cfg?.layoutOnly;
  $('aiBuild').disabled=busy||!canBuild;$('aiCancelJob').disabled=busy||!isRunning();$('aiFit').disabled=!view;
  $('aiImport').disabled=busy||job?.state!=='ready'||!previewOK;$('aiAssetName').disabled=job?.state!=='ready';progress()
 }
 function applyCfg(d,fill=true){
- cfg=d;configDirty=false;if(fill){$('aiBaseURL').value=d.baseURL||'';$('aiModel').value=d.model||''}$('aiAPIKey').value='';$('aiClearKey').checked=false;
- labelState($('aiKeyState'),d.keyConfigured?'密钥已保存在服务端内存（不回显）':'未配置密钥；本地兼容服务可无需密钥');
+ cfg=d;configDirty=false;const cloud=!!d.layoutOnly;const grid=document.querySelector('.ai-generation-grid'),steps=document.querySelector('.ai-steps');if(grid)grid.hidden=cloud;if(steps)steps.hidden=cloud;const head=document.querySelector('#sectionAI .page-heading p');if(cloud){const title=document.querySelector('#sectionAI h1');if(title)title.textContent='AI 服务配置';if(head)head.textContent='公网教学仅支持当前登录会话的 AI 服务配置、连通测试和编辑器内模板场景布局；本地 Blender MCP 才能生成GLB。';let n=$('aiSessionNotice');if(!n){n=make('p','当前登录会话独立保存API Key，其他试用者即使同账号也无法读取或使用；退出、会话到期或重启即清除。场景为公共共享演示，发送前请核对最小几何与提示，禁止输入真实资料，建议使用独立限额的试用Key而非生产凭据。','notice');n.id='aiSessionNotice';document.querySelector('.ai-config-card').prepend(n)}n.hidden=false}if(fill){$('aiBaseURL').value=d.baseURL||'';$('aiModel').value=d.model||''}$('aiAPIKey').value='';$('aiClearKey').checked=false;
+ labelState($('aiKeyState'),d.keyConfigured?(d.sessionScoped?'本次登录会话已配置密钥（不回显，不与他人共享）':'密钥已保存在服务端内存（不回显）'):'未配置密钥；请填写自己的兼容服务凭据');
  badge($('aiTestBadge'),d.providerTested?'模型测试已通过':'未测试',d.providerTested?'runtime':'neutral');
- badge($('aiWorkerBadge'),d.workerAvailable&&d.blenderAvailable?'Blender / MCP 就绪':!d.blenderAvailable?'Blender 未找到':'MCP worker 未找到',d.workerAvailable&&d.blenderAvailable?'runtime':'draft');controls()
+ badge($('aiWorkerBadge'),d.layoutOnly?'云端模板组态 · Blender仅本地':d.workerAvailable&&d.blenderAvailable?'Blender / MCP 就绪':!d.blenderAvailable?'Blender 未找到':'MCP worker 未找到',d.workerAvailable&&d.blenderAvailable?'runtime':'draft');controls()
 }
 function accessFailure(e){cfg=null;$('aiAccessError').hidden=false;$('aiWorkspace').hidden=true;$('aiAccessError').textContent='AI 建模仅维护账号或恢复口令管理员可用。请先配置 TWIN_ADMIN_TOKEN（本机可用 start-platform.ps1 -AI），然后登录维护账号或输入恢复口令。'+(e?.status===403?'':' '+(e?.message||''));controls()}
 async function refreshCfg(){cfg=null;controls();try{const d=await api('config');$('aiAccessError').hidden=true;$('aiWorkspace').hidden=false;applyCfg(d);return true}catch(e){accessFailure(e);return false}}
@@ -80,6 +80,6 @@ $('aiPlanNew').onclick=()=>planRequest(false);$('aiPlanRevise').onclick=()=>plan
 $('aiBuild').onclick=()=>perform(async()=>{if(!planID)throw Error('请先生成有效方案');clearPreview();$('aiAssetName').value='';const d=await api('jobs','POST',{planID},20000);renderJob(d);poll()},$('aiJobStatus'));
 $('aiCancelJob').onclick=()=>perform(async()=>{if(!job?.id)return;renderJob(await api('jobs/'+encodeURIComponent(job.id)+'/cancel','POST',{},20000));poll()},$('aiJobStatus'));
 $('aiFit').onclick=()=>view?.fit();$('aiImport').onclick=()=>perform(async()=>{if(job?.state!=='ready')return;const name=$('aiAssetName').value.trim();if(!name)throw Error('请输入资产名称');const d=await api('jobs/'+encodeURIComponent(job.id)+'/import','POST',{name},30000);renderJob(d)},$('aiImportStatus'));
-window.StudioAIUI={enter:async cb=>{active=true;onImported=cb||(()=>{});if(await refreshCfg()){await restore()}},leave:()=>{active=false;clearTimeout(pollTimer);previewEpoch++;previewOK=false;previewObserver?.disconnect();previewObserver=null;view?.dispose();view=null;$('aiFit').disabled=true}};
+window.StudioAIUI={enter:async cb=>{active=true;onImported=cb||(()=>{});if(await refreshCfg()&&!cfg.layoutOnly){await restore()}},leave:()=>{active=false;clearTimeout(pollTimer);previewEpoch++;previewOK=false;previewObserver?.disconnect();previewObserver=null;view?.dispose();view=null;$('aiFit').disabled=true}};
 addEventListener('pagehide',()=>window.StudioAIUI.leave(),{once:true});controls();
 })();

@@ -132,6 +132,9 @@ func sceneAIPrune(a *studioAI) {
 	}
 }
 func (s *Server) sceneAIContextFor(id string, in sceneAIRequest) (sceneAIInput, *studioDraftError) {
+	return s.sceneAIContextUsing(s.ai, id, in)
+}
+func (s *Server) sceneAIContextUsing(a *studioAI, id string, in sceneAIRequest) (sceneAIInput, *studioDraftError) {
 	var out sceneAIInput
 	if in.Revision < 1 || (in.Scope != "factory" && in.Scope != "workshop") || (in.Scope == "factory" && in.WorkshopID != "") || (in.Scope == "workshop" && !studioIDPattern.MatchString(in.WorkshopID)) || (in.SelectedID != "" && !studioIDPattern.MatchString(in.SelectedID)) || (in.PriorPlanID != "" && !studioIDPattern.MatchString(in.PriorPlanID)) {
 		return out, draftError(400, "场景范围或草稿修订无效")
@@ -308,7 +311,6 @@ func (s *Server) sceneAIContextFor(id string, in sceneAIRequest) (sceneAIInput, 
 	if in.SelectedID != "" && out.context.SelectedAlias == "" {
 		return out, draftError(400, "所选对象不在当前范围")
 	}
-	a := s.ai
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	sceneAIPrune(a)
@@ -557,8 +559,9 @@ func (s *Server) studioSceneAIRoute(w http.ResponseWriter, r *http.Request, p st
 			return
 		}
 	}
-	if s.ai == nil {
-		errJSON(w, 503, "AI 模块尚未启动")
+	a := s.studioAIForRequest(r)
+	if a == nil {
+		errJSON(w, 503, "AI 模块尚未启动或会话失效")
 		return
 	}
 	if r.Method != http.MethodPost {
@@ -596,14 +599,14 @@ func (s *Server) studioSceneAIRoute(w http.ResponseWriter, r *http.Request, p st
 		errJSON(w, 429, "场景上下文校验正忙")
 		return
 	}
-	out, problem := s.sceneAIContextFor(id, in)
+	out, problem := s.sceneAIContextUsing(a, id, in)
 	<-sceneAIContextSlots
 	if problem != nil {
 		errJSON(w, problem.status, problem.message)
 		return
 	}
 	if action == "context" {
-		writeJSON(w, 200, map[string]any{"revision": in.Revision, "contextHash": out.hash, "context": out.context, "aliases": out.aliases, "models": out.models, "providerTested": out.tested, "model": out.cfg.Model, "baseURL": out.cfg.BaseURL})
+		writeJSON(w, 200, map[string]any{"revision": in.Revision, "contextHash": out.hash, "context": out.context, "aliases": out.aliases, "models": out.models, "providerTested": out.tested, "model": out.cfg.Model, "baseURL": out.cfg.BaseURL, "sessionScoped": a.sessionScoped})
 		return
 	}
 	if !in.ConfirmSend || len(in.ContextHash) != 64 || subtle.ConstantTimeCompare([]byte(in.ContextHash), []byte(out.hash)) != 1 {
@@ -614,7 +617,11 @@ func (s *Server) studioSceneAIRoute(w http.ResponseWriter, r *http.Request, p st
 		errJSON(w, 400, "提示无效、过长或包含敏感凭据")
 		return
 	}
-	a := s.ai
+	permit, allowed := renderAIProviderPermit(w)
+	if !allowed {
+		return
+	}
+	defer permit()
 	a.mu.Lock()
 	now := time.Now()
 	a.prune(now)
@@ -743,12 +750,20 @@ func (s *Server) sceneAIApply(w http.ResponseWriter, r *http.Request, id, action
 	if !studioAccountRecheck(w, r) {
 		return
 	}
-	a := s.ai
+	a := s.studioAIForRequest(r)
+	if a == nil {
+		errJSON(w, 403, "会话已失效")
+		return
+	}
 	a.mu.Lock()
 	sceneAIPrune(a)
 	p := a.scenePlans[in.PlanID]
 	if p == nil || p.factoryID != id {
 		a.mu.Unlock()
+		if isRender() {
+			errJSON(w, 404, "当前登录会话没有该候选，请重新生成或核对共享草稿")
+			return
+		}
 		if _, known, e := sceneAIReadDurable(s.db, id, in.PlanID, time.Now().UTC()); e != nil {
 			errJSON(w, 500, "回执查询失败，请核对草稿")
 		} else if known {
@@ -826,7 +841,7 @@ func sceneAISameDigests(a, b map[string]string) bool {
 // Durable applied/undone metadata survives restart, but the original undo
 // snapshot never does. Missing/expired/evicted is UNKNOWN, not proof of no commit.
 func (s *Server) sceneAIReceipt(w http.ResponseWriter, r *http.Request, id, planID string) {
-	a := s.ai
+	a := s.studioAIForRequest(r)
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !studioAccountRecheck(w, r) {
@@ -842,6 +857,10 @@ func (s *Server) sceneAIReceipt(w http.ResponseWriter, r *http.Request, id, plan
 		if p != nil && (p.factoryID != id || a.closed || now.After(p.expires)) {
 			p = nil
 		}
+	}
+	if isRender() && p == nil {
+		errJSON(w, 404, "当前登录会话没有该回执；请核对共享草稿，不能据此推断未提交")
+		return
 	}
 	d, known, e := sceneAIReadDurable(s.db, id, planID, now)
 	if e != nil {
