@@ -1,7 +1,7 @@
 (()=>{'use strict';
 const {$,make,notify,request,json,editorURL,runtimeURL,bindToken,startHealth,imageFor,copy}=StudioUI;
 let demo=false,projects=[],isAdmin=false,pageNo=0,projectEpoch=0,assetList=[],templates=[],activeSection='projects',sectionLoaded=new Set();
-const sectionNames={projects:'工厂项目',templates:'设备模板',assets:'模型资产',ai:'AI 建模',sources:'数据源',ops:'平台运维'},privateSections=['templates','assets','ai','sources','ops'];
+const sectionNames={projects:'工厂项目',templates:'设备模板',assets:'模型资产',ai:'AI 建模',sources:'数据源',ops:'平台运维',settings:'设置'},privateSections=['templates','assets','ai','sources','ops','settings'];
 const fmt=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.ceil((n||0)/1024)+' KiB';
 const link=(txt,href,cls='button')=>{const a=make('a',txt,cls);a.href=href;return a};
 const badge=(text,type)=>make('span',text,'pill '+type);
@@ -27,8 +27,8 @@ function renderProjects(){const epoch=++projectEpoch,host=$('factories'),query=$
  host.replaceChildren();$('projectCount').textContent=all.length+' 项';$('projectPager').hidden=all.length<=12;$('projectPrev').disabled=pageNo===0;$('projectNext').disabled=pageNo>=max;$('projectPage').textContent=(pageNo+1)+' / '+(max+1);
  if(!subset.length){const box=make('div',null,'empty-state project-empty');box.append(make('strong',query?'未找到匹配项目':isAdmin?'从第一个工厂项目开始':'暂无已发布工厂'),make('p',query?'请更换搜索词。':isAdmin?'创建厂区、布置车间与设备，再发布为独立运行版本。':'由管理员发布后，已发布项目会出现在这里。','muted'));if(isAdmin&&!query){const b=make('button','＋ 新建工厂','primary');b.onclick=openCreate;box.append(b)}host.append(box);return}
  const queue=[];for(const item of subset){const card=make('article',null,'project-card'),v=item.ActiveVersion||item.Version||0,thumb=make('div',null,'project-thumb skeleton-thumb'),version=make('div',null,'project-title');
- version.append(make('h3',item.Name),badge(v?'运行 V'+v:'未发布',v?'runtime':'draft'));if(String(item.ID).startsWith('sample-'))version.append(badge('示意样板 · 非实际工厂','draft'));const detail=make('p','正在读取布局…','muted'),status=make('p',v?(demo?'正在读取模拟状态…':'数据待接入 · 暂无运行数据'):'尚未发布，无运行状态','tiny');
- const info=make('div',null,'project-body'),visit=badge(item.VisitState==='open'?'访客已开放':item.VisitState==='review'?'访客待重新审查':'访客未开放',item.VisitState==='open'?'runtime':item.VisitState==='review'?'draft':'neutral');info.append(version,detail,status);if(isAdmin){info.append(visit);info.append(make("small",StudioAccounts.label(item),"tiny creator-info"))}info.append(make('small',(isAdmin?'草稿 R'+item.Revision+' · ':'')+new Date(item.UpdatedAt).toLocaleString(),'tiny'));
+ version.append(make('h3',item.Name),badge(v?'运行中':'未发布',v?'runtime':'draft'));if(String(item.ID).startsWith('sample-'))version.append(badge('示意样板 · 非实际工厂','draft'));const detail=make('p','正在读取布局…','muted'),status=make('p',v?(demo?'正在读取模拟状态…':'数据待接入 · 暂无运行数据'):'尚未发布，无运行状态','tiny');
+ const info=make('div',null,'project-body'),visit=badge(item.VisitState==='open'?'访客已开放':item.VisitState==='review'?'访客待重新审查':'访客未开放',item.VisitState==='open'?'runtime':item.VisitState==='review'?'draft':'neutral');info.append(version,detail,status);if(isAdmin){info.append(visit);info.append(make("small",StudioAccounts.label(item),"tiny creator-info"))}info.append(make('small',+new Date(item.UpdatedAt).toLocaleString(),'tiny'));
  const buttons=make('div',null,'card-actions');if(isAdmin){const guide=make('button','继续建厂');guide.type='button';guide.onclick=()=>StudioOnboarding.open(item.ID);const exportBtn=make('button','导出项目包');exportBtn.type='button';exportBtn.className='portable-export-button';exportBtn.onclick=()=>StudioPortable.openExport(item.ID);buttons.append(guide,link('组态编辑',editorURL(item.ID),'button'),exportBtn)}if(v){if(isAdmin)buttons.append(link('参观导览',editorURL(item.ID)+'&visit=1','button'));buttons.append(link('查看工厂全景',runtimeURL(item.ID),'button primary'));}else if(isAdmin){const b=make('button','尚未发布');b.disabled=true;buttons.append(b)}info.append(buttons);card.append(thumb,info);host.append(card);queue.push({item,thumb,detail,status,visit})}
  hydrate(queue,epoch)
 }
@@ -37,7 +37,7 @@ function openCreate(){if(isAdmin)StudioOnboarding.create('blank',false)}
 function showSection(name,updateHash=true){if(!sectionNames[name]||!isAdmin&&privateSections.includes(name))name='projects';if(activeSection==='ai'&&name!=='ai')StudioAIUI.leave();activeSection=name;if(updateHash&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
  for(const sec of document.querySelectorAll('[data-work-section]'))sec.hidden=sec.dataset.workSection!==name;
  for(const b of document.querySelectorAll('[data-section]')){const a=b.dataset.section===name;b.classList.toggle('active',a);if(a)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}$('activeTitle').textContent=sectionNames[name];
- if(name==='templates'&&!sectionLoaded.has(name))loadTemplates();if(name==='assets'&&!sectionLoaded.has(name))loadAssets();if(name==='ops')loadOps();if(name==='ai')StudioAIUI.enter(()=>{sectionLoaded.delete('assets')});document.title='数字孪生工厂 · 工厂组态中心 · '+sectionNames[name]
+ if(name==='templates'&&!sectionLoaded.has(name))loadTemplates();if(name==='assets'&&!sectionLoaded.has(name))loadAssets();if(name==='ops')loadOps();if(name==='settings')loadSettings();if(name==='ai')StudioAIUI.enter(()=>{sectionLoaded.delete('assets')});document.title='数字孪生工厂 · 工厂组态中心 · '+sectionNames[name]
 }
 function libraryCard(model,title,subtitle,meta,kind='model'){const c=make('article',null,'library-card'),pic=imageFor(model,kind==='texture'?'贴图':title),body=make('div',null,'library-body');body.append(make('h3',title),make('p',subtitle,'tiny'),make('small',meta,'tiny'));c.append(pic,body);return c}
 function renderTemplates(){const host=$('homeTemplates'),cat=$('homeTemplateCategory').value,q=$('homeTemplateSearch').value.trim().toLowerCase(),list=templates.filter(t=>(!cat||t.Category===cat)&&(!q||[t.Name,t.ModelName,t.Tile.Model].some(x=>String(x||'').toLowerCase().includes(q))));host.replaceChildren();$('homeTemplateCount').textContent=list.length+' 项';for(const t of list){const c=libraryCard(t.Tile.Model,t.Name,t.Category+' · '+(t.ModelName||'自定义型号'),t.WidthMeters+' × '+t.DepthMeters+' m · '+(t.Tile.Points||[]).length+' 点位');c.querySelector('.library-body').append(badge(t.Available?(t.Origin==='builtin'?'标准模板':'自定义模板'):'资产缺失',t.Available?'runtime':'bad'));host.append(c)}if(!list.length)host.append(make('div','未找到匹配模板。','empty-state'))}
@@ -101,3 +101,21 @@ function requested(){const h=location.hash.slice(1);return h==='upload'?'assets'
 async function boot(){try{demo=(await request('/api/health')).studioMode==='demo'}catch{demo=false}if(demo){$('dataModeLabel').textContent='模拟';$('dataModeHint').textContent='演示模式 · 无真实采集连接';$('demoSource').hidden=false;$('sourceIntro').textContent='演示模式允许模拟数据；真实来源当前仅支持组态记录。'}const ok=await projectLoad();showSection(requested());const setup=new URLSearchParams(location.search).get('setup');if(ok&&isAdmin&&setup&&projects.some(p=>p.ID===setup))StudioOnboarding.open(setup)}
 addEventListener('hashchange',()=>showSection(requested(),false));boot();
 })();
+async function loadSettings(){const box=$('settingsBox');try{const ses=await request('/api/studio/account/session');if(!ses.Super&&!ses.Recovery){box.replaceChildren(make('p','只有超级管理员（matt）登录后才能维护账号。点右上「维护账号登录」。'));return}
+const d=await request('/api/studio/account/users');box.replaceChildren();
+const tbl=make('table');tbl.innerHTML='<tr><th>账号</th><th>姓名</th><th>状态</th><th>操作</th></tr>';
+for(const u of d.Users){const tr=make('tr');tr.innerHTML='<td>'+u.Username+(u.Username==='matt'?'（超级管理员）':'')+'</td><td>'+u.Name+'</td><td>'+(u.Enabled?'启用':'停用')+'</td>';const td=make('td');
+const act=async(a,extra={})=>{try{await request('/api/studio/account/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({Action:a,Username:u.Username,...extra})});notify('已保存');loadSettings()}catch(e){notify(e.message,true)}};
+const b1=make('button',u.Enabled?'停用':'启用');b1.onclick=()=>act('enable',{Enabled:!u.Enabled});
+const b2=make('button','重置密码');b2.onclick=()=>{const pw=prompt('新密码（至少12位）');if(pw)act('reset',{Password:pw})};
+td.append(b1,b2);
+if(u.Username!=='matt'){const b3=make('button','删除');b3.onclick=()=>{if(confirm('删除账号 '+u.Username+'？'))act('delete')};td.append(b3)}
+tr.append(td);tbl.append(tr)}
+box.append(tbl);
+const f=make('div');f.style.marginTop='16px';
+const iu=make('input');iu.placeholder='新账号（小写英文）';const iname=make('input');iname.placeholder='姓名';const ip=make('input');ip.type='password';ip.placeholder='密码（至少12位）';
+const add=make('button','新增维护账号','primary');add.onclick=async()=>{try{await request('/api/studio/account/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({Action:'create',Username:iu.value.trim(),Name:iname.value.trim(),Password:ip.value})});notify('已新增');loadSettings()}catch(e){notify(e.message,true)}};
+f.append(iu,iname,ip,add);box.append(f);
+}catch(e){box.replaceChildren(make('p',e.message))}}
+
+{const b=$('navNewFactory');if(b)b.onclick=()=>{showSection('projects');const h=$('heroNew');if(h)h.click()}}

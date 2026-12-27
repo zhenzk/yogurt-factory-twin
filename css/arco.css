@@ -255,3 +255,8 @@ body.screen-mode .panorama-top,body.screen-mode .panorama-footer,body.screen-mod
 html:fullscreen body.panorama-shell,body.is-fullscreen.panorama-shell{height:100%}
 html:fullscreen .panorama-main,body.is-fullscreen .panorama-main{height:100%}
 html:fullscreen .screen-hint{display:none!important}
+
+.hero-group{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.hero-group{grid-column:span 2}@media(max-width:760px){.hero-group{grid-column:auto;grid-template-columns:1fr}}
+
+.side-link-btn{display:flex;gap:8px;align-items:center;padding:9px 12px;border-radius:4px;color:inherit;text-decoration:none}.side-link-btn:hover{background:#F2F3F5}
