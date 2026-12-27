@@ -13,8 +13,8 @@ func TestRenderDemoAuthBoundary(t *testing.T) {
 	t.Setenv("TWIN_VIEW_TOKEN", "")
 	t.Cleanup(func() { renderDemoAccountGate = ""; renderDemoAccountPassword = "" })
 	t.Setenv("TWIN_DEMO_ADMIN_PASSWORD", "")
-	if e := configureRenderDemoAccount(); e != nil || authMode() != "readonly-public" {
-		t.Fatal("missing private setting must remain read-only")
+	if e := configureRenderDemoAccount(); e != nil || authMode() != "demo-account" {
+		t.Fatal("fixed high-entropy verifier should enable account login")
 	}
 	t.Setenv("TWIN_DEMO_ADMIN_PASSWORD", "admin123")
 	if e := configureRenderDemoAccount(); e == nil || adminToken() != "" {

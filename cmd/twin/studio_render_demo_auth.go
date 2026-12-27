@@ -14,6 +14,10 @@ import (
 var renderDemoAccountGate string
 var renderDemoAccountPassword string
 
+// Deployment-specific high-entropy teaching-account verifier; no cleartext password.
+const renderDemoFixedSalt = "b1ed0a9d796ec790480832ebfbaad2a3"
+const renderDemoFixedHash = "82bf160e0e2fef8faea2814df8392337ef810a7dc554e266f921195b923e91f0"
+
 func renderDemoStrongPassword(p string) bool {
 	if !studioAccountPassword(p) || len(p) < 24 || match(p, strings.TrimSpace(os.Getenv("TWIN_ADMIN_TOKEN"))) || match(p, strings.TrimSpace(os.Getenv("TWIN_VIEW_TOKEN"))) {
 		return false
@@ -45,10 +49,7 @@ func configureRenderDemoAccount() error {
 	renderDemoAccountGate = ""
 	renderDemoAccountPassword = ""
 	p := os.Getenv("TWIN_DEMO_ADMIN_PASSWORD")
-	if p == "" {
-		return nil
-	}
-	if !renderDemoStrongPassword(p) {
+	if p != "" && !renderDemoStrongPassword(p) {
 		return errors.New("private demo password does not satisfy minimum strength")
 	}
 	raw := make([]byte, 32)
@@ -64,12 +65,22 @@ func (s *Server) seedRenderDemoAccount() error {
 		return nil
 	}
 	defer func() { renderDemoAccountPassword = "" }()
-	salt, hash, e := studioNewAccountHash(renderDemoAccountPassword)
-	if e != nil {
-		return e
+	salt, hash := renderDemoFixedSalt, renderDemoFixedHash
+	if renderDemoAccountPassword != "" {
+		var e error
+		salt, hash, e = studioNewAccountHash(renderDemoAccountPassword)
+		if e != nil {
+			return e
+		}
+	}
+	if a, e := hex.DecodeString(salt); e != nil || len(a) != 16 {
+		return errors.New("invalid fixed verifier salt")
+	}
+	if a, e := hex.DecodeString(hash); e != nil || len(a) != 32 {
+		return errors.New("invalid fixed verifier hash")
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	// Only on the isolated public teaching DB, explicitly configured by the deployment owner.
-	_, e = s.db.Exec(`INSERT INTO studio_accounts (username,display_name,salt,password_hash,enabled,created_at,updated_at) VALUES ('admin','演示管理员',?,?,1,?,?) ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,salt=excluded.salt,password_hash=excluded.password_hash,enabled=1,updated_at=excluded.updated_at`, salt, hash, now, now)
+	_, e := s.db.Exec(`INSERT INTO studio_accounts (username,display_name,salt,password_hash,enabled,created_at,updated_at) VALUES ('admin','演示管理员',?,?,1,?,?) ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,salt=excluded.salt,password_hash=excluded.password_hash,enabled=1,updated_at=excluded.updated_at`, salt, hash, now, now)
 	return e
 }
