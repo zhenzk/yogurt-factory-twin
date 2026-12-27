@@ -115,6 +115,9 @@ func main() {
 	if err := s.initDB(); err != nil {
 		log.Fatal("init db: ", err)
 	}
+	if err := s.seedStudioDemo(); err != nil {
+		log.Fatal("seed demo: ", err)
+	}
 	s.ai = newStudioAI(root)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.route)

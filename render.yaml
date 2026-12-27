@@ -14,7 +14,9 @@ services:
         value: "1.23.4"
       - key: TWIN_STUDIO_MODE
         value: "demo"
+      # Demo验收专用公开测试口令（非生产凭据）：维护账号 matt / TwinTest2026，
+      # 访问口令填下方恢复口令。生产部署必须改自有口令并关闭 demo。
       - key: TWIN_ADMIN_TOKEN
-        sync: false
-      - key: TWIN_VIEW_TOKEN
-        sync: false
+        value: "twin-demo-admin-2026"
+      - key: TWIN_ACCOUNT_TRUST_HTTPS_PROXY
+        value: "1"
