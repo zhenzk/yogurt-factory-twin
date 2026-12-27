@@ -20,6 +20,6 @@ async function render(){clear();session=await check();if(!session){showError(new
 }
 function install(){const token=$('token');if(!token)return;badge=button('维护账号登录',async()=>{dialog.showModal();try{await render()}catch(e){showError(e)}});badge.id='accountAccess';token.insertAdjacentElement('beforebegin',badge);dialog=make('dialog',null,'dialog account-dialog');dialog.id='accountDialog';const top=make('header',null,'dialog-head');top.append(make('h2','维护账号与登录'),button('关闭',()=>dialog.close()));body=make('div',null,'account-body');dialog.append(top,body);document.body.append(dialog);check()}
 function label(record){if(!record)return '尚无服务器创建记录（保存后更新）';const at=record.CreatedAt?new Date(record.CreatedAt).toLocaleString():'时间未知';return '创建：'+record.Creator+' · '+at}
-window.StudioAccounts={check,label};
+window.StudioAccounts={check,label,open:async()=>{if(!dialog)return;dialog.showModal();try{await render()}catch(e){showError(e)}}};
 install();
 })();

@@ -248,3 +248,10 @@ body.panorama-shell{height:100dvh;display:block;overflow:hidden;background:#1116
   .panorama-top .panorama-heading h1{font-size:15px;max-width:38vw}
   .panorama-drawer{right:12px;left:12px;bottom:12px;width:auto}
 }
+
+/* 分享大屏模式 ?screen=1：隐藏全部UI，只留3D，点任意处真全屏 */
+body.screen-mode .panorama-top,body.screen-mode .panorama-footer,body.screen-mode .map-hint{display:none!important}
+.screen-hint{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);z-index:60;background:#165DFF;color:#fff;border:0;border-radius:6px;padding:14px 28px;font-size:17px;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer}
+html:fullscreen body.panorama-shell,body.is-fullscreen.panorama-shell{height:100%}
+html:fullscreen .panorama-main,body.is-fullscreen .panorama-main{height:100%}
+html:fullscreen .screen-hint{display:none!important}
