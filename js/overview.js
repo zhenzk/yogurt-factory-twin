@@ -285,7 +285,7 @@
     tri.rotation.set(-Math.PI/2,0,-Math.PI/2); tri.scale.y=0.18; tri.position.set(ax+1.8,0.06,az); S.add(tri);});
 
   PerfPanel.mount(ctx); const db=document.getElementById('demoAlarm'); db.hidden=false; window.GearPanel?.add(db);
-  TwinScene.onPick(ctx,'workshopId',id=>location.href='workshop.html?id='+id);
+  TwinScene.onPick(ctx,'workshopId',id=>location.href='workshop.html?id='+id+(new URLSearchParams(location.search).get('screen')==='1'?'&screen=1':''));
   // 悬浮框 + 报警条 + 注册表 + 数据（替代右侧卡片栏）
   const floatBox=document.getElementById('floatLabels'), alarmBar=document.getElementById('alarmBar');
   const floatEls={};
@@ -294,7 +294,7 @@
     const el=document.createElement('div'); el.className='float-label'; el.id='float-'+ws.id;
     el.title='点击进入'+ws.name;
     el.innerHTML=`<span class="dot"></span><span class="nm">${ws.name}</span><span class="alm"></span><br><span class="kpi">--</span><div class="arrow"></div>`;
-    el.onclick=()=>location.href='workshop.html?id='+ws.id;
+    el.onclick=()=>location.href='workshop.html?id='+ws.id+(new URLSearchParams(location.search).get('screen')==='1'?'&screen=1':'');
     floatBox.appendChild(el); floatEls[ws.id]=el;
   }
   const kpiPick={raw:['PAS01.TT_OUT','杀菌出口'],fermentation:['FER01.TT01','罐温'],
