@@ -53,11 +53,10 @@ func main() {
 	dbPath := flag.String("db", os.Getenv("TWIN_DB"), "SQLite 数据库文件路径")
 	rootFlag := flag.String("root", os.Getenv("TWIN_ROOT"), "静态文件根目录")
 	flag.Parse()
-	if err := configureRenderDemoAccount(); err != nil {
+	root := resolveRoot(*rootFlag)
+	if err := configureRenderDemoAccount(root); err != nil {
 		log.Printf("Render demo remains read-only: %v", err)
 	}
-
-	root := resolveRoot(*rootFlag)
 	if isRender() {
 		// The public example never opens a pre-existing deployment database.
 		*dbPath = filepath.Join(root, "data", "studio-public-example-v15.db")

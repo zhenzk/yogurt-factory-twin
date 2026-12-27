@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // API boundary precedes every business/admin/visit/legacy handler. No-token
@@ -95,6 +96,16 @@ func studioSameBrowserOrigin(r *http.Request) bool {
 func studioHTTPBoundary(r *http.Request) *authErr {
 	if isRender() {
 		p := r.URL.Path
+		if renderDemoShared {
+			if strings.HasPrefix(p, "/api/studio/portable") || (p == "/api/studio/assets" && r.Method != http.MethodGet && r.Method != http.MethodHead) {
+				return &authErr{403, "共享演示不允许上传模型或导入导出项目包，请使用本机独立实例", "demo_upload_disabled"}
+			}
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && p != "/api/studio/account/logout" {
+				if _, ok := studioAccountWho(r); ok && !renderDemoAllowWrite(time.Now()) {
+					return &authErr{429, "共享演示写入频率达到上限，请一分钟后重试", "demo_write_limit"}
+				}
+			}
+		}
 		if strings.HasPrefix(p, "/api/studio/ai/") || strings.HasPrefix(p, "/api/studio/scene-ai/") || strings.HasPrefix(p, "/api/studio/release-archive/") || (!strings.HasPrefix(p, "/api/studio/") && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions) {
 			return &authErr{403, "公开演示不启用外部AI、私有实例归档或旧数据写入", "demo_feature_disabled"}
 		}

@@ -9,3 +9,8 @@ docs/reviews/
 *.db
 *.db-wal
 *.db-shm
+
+# Instance configuration is private; only the explicitly public templates are tracked.
+.env.*
+!.env.example
+!.env.demo.example

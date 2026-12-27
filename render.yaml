@@ -1,4 +1,6 @@
-# Public, read-only teaching example. The free filesystem is ephemeral.
+# Public shared teaching instance only; free filesystem is disposable.
+# Demo credentials are read solely from .env.demo.example in explicit demo mode.
+# Never place actual factory data or credentials in that public template.
 # Binary assets are stored as .b64 and decoded at build time.
 services:
   - type: web

@@ -242,7 +242,7 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 	w.Header().Set("Cache-Control", "no-store")
 	if p == "account/session" && r.Method == http.MethodGet {
 		who, personal := studioAccountWho(r)
-		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r), "PublicDemo": isRender(), "DemoEditingEnabled": isRender() && renderDemoAccountGate != ""})
+		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r), "PublicDemo": isRender(), "DemoEditingEnabled": isRender() && renderDemoAccountGate != "", "SharedDemoCredentials": isRender() && renderDemoShared && renderDemoAccountGate != ""})
 		return
 	}
 	if adminToken() == "" {
