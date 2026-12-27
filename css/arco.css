@@ -1,0 +1,210 @@
+/* Arco Design 风格主题层（浅色企业级）。在 studio*.css 之后加载，覆盖暗色模板风。
+   Arco tokens: primary #165DFF, text #1D2129/#4E5969/#86909C, border #E5E6EB,
+   fill #F2F3F5, radius 4px, success #00B42A, warning #FF7D00, danger #F53F3F。 */
+:root{
+  color-scheme:light;
+  --bg:#F2F3F5;--surface:#FFFFFF;--surface2:#F7F8FA;--surface3:#EDEFF2;
+  --field:#FFFFFF;--line:#E5E6EB;--line-soft:#F0F1F3;
+  --text:#1D2129;--muted:#4E5969;--dim:#86909C;
+  --accent:#165DFF;--accent-bg:#E8F3FF;--primary:#165DFF;--primary-text:#FFFFFF;
+  --normal:#00B42A;--alarm:#F53F3F;--stale:#FF7D00;--offline:#86909C;
+  --radius:4px;--shadow:0 4px 10px rgba(0,0,0,.1);
+  --font:-apple-system,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+}
+html,body{background:var(--bg);color:var(--text)}
+a{color:#165DFF}a:hover{color:#4080FF}
+h1{font-size:20px;line-height:28px;letter-spacing:0;font-weight:600}
+h2{font-size:16px;line-height:24px}
+.eyebrow{display:none!important}
+.page-heading p{font-size:13px;color:var(--muted)}
+.page-heading h1{margin:0 0 4px}
+
+/* 按钮：Arco 次要/主要/危险 */
+button,.button{background:#F2F3F5;border:1px solid transparent;color:#4E5969;border-radius:4px;min-height:32px;font-weight:400;transition:background .1s}
+button:hover,.button:hover{background:#E5E6EB;border-color:transparent;color:#1D2129}
+button.primary,.button.primary{background:#165DFF;border-color:#165DFF;color:#fff;font-weight:500}
+button.primary:hover,.button.primary:hover{background:#4080FF;border-color:#4080FF;color:#fff}
+button.publish-button{background:#165DFF;border-color:#165DFF;color:#fff}
+button.publish-button:hover{background:#4080FF}
+button.danger{background:#FFECE8;border-color:transparent;color:#F53F3F}
+button.danger:hover{background:#FDCDC5;color:#CB2634}
+button:disabled{opacity:.5}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #94BFFF;outline-offset:1px}
+input,select,textarea{background:#F2F3F5;border:1px solid transparent;border-radius:4px;color:#1D2129}
+input:hover,select:hover,textarea:hover{background:#E5E6EB}
+input:focus,select:focus,textarea:focus{background:#fff;border-color:#165DFF}
+input::placeholder,textarea::placeholder{color:#86909C}
+label{color:#4E5969}
+summary{color:#165DFF}
+.error{color:#F53F3F!important;border-color:#FBBFBC!important}
+
+/* 标签：Arco Tag 浅底 */
+.pill{border:1px solid #E5E6EB;border-radius:4px;background:#F2F3F5;color:#4E5969;font-weight:400}
+.pill.runtime,.pill.health{background:#E8FFEA;border-color:#AFF0B5;color:#009A29}
+.pill.draft{background:#FFF7E8;border-color:#FFE4BA;color:#D25F00}
+.pill.bad{background:#FFECE8;border-color:#FDCDC5;color:#CB2634}
+.pill.neutral{background:#F2F3F5;border-color:#E5E6EB;color:#86909C}
+.notice{border:1px solid #FFE4BA;background:#FFF7E8;color:#7A4A00;border-radius:4px}
+.dialog{background:#fff;border:1px solid #E5E6EB;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.dialog::backdrop{background:rgba(29,33,41,.45)}
+#message{background:#fff;border:1px solid #E5E6EB;color:#1D2129;border-radius:4px;box-shadow:0 4px 10px rgba(0,0,0,.1)}
+#message.error{border-color:#FDCDC5;background:#FFECE8;color:#CB2634}
+.brand-mark{background:#165DFF;color:#fff;border-radius:4px}
+.brand{color:#1D2129}.brand small{color:#86909C;letter-spacing:0}
+.empty-state{border:1px dashed #C9CDD4;border-radius:4px;color:#86909C;background:#fff}
+
+/* 工作台框架：白侧栏 + 白顶栏 + 灰内容区 */
+.workbench-sidebar{background:#fff;border-right:1px solid #E5E6EB;padding:16px 12px}
+.nav-caption{color:#86909C;font-size:12px}
+.side-nav button{background:transparent;color:#4E5969;border-radius:4px;justify-content:flex-start}
+.side-nav button:hover{background:#F2F3F5;color:#1D2129}
+.side-nav button.active{background:#E8F3FF;border-color:transparent;color:#165DFF;font-weight:500}
+.side-info{background:#F7F8FA;border:1px solid #E5E6EB;border-radius:4px;color:#4E5969}
+.side-link{color:#165DFF}
+.workbench-top{background:#fff;border-bottom:1px solid #E5E6EB;height:52px}
+.crumb{color:#86909C}.crumb strong{color:#1D2129}
+.work-section{gap:16px}
+.section-toolbar h2{font-size:15px}
+.search-field input{background:#F2F3F5}
+
+/* 项目列表：表格行式，不再大卡片网格 */
+.project-grid{display:block;background:#fff;border:1px solid #E5E6EB;border-radius:4px;overflow:hidden}
+.project-card{display:flex;align-items:stretch;border:0;border-bottom:1px solid #F0F1F3;border-radius:0;background:#fff}
+.project-card:last-child{border-bottom:0}
+.project-card:hover{background:#F7F8FA;border-color:#F0F1F3}
+.project-thumb,.skeleton-thumb{background:#F2F3F5;aspect-ratio:auto;width:180px;flex:0 0 180px;min-height:96px}
+.project-body{flex:1;padding:12px 16px;gap:6px;align-content:start}
+.project-title{font-size:15px;font-weight:600;color:#1D2129}
+.library-card{border:1px solid #E5E6EB;border-radius:4px;background:#fff}
+.library-card:hover{border-color:#C9CDD4}
+.asset-thumb{background:#F2F3F5}
+.asset-glyph{background:#F2F3F5;color:#4E5969;border:1px solid #E5E6EB;border-radius:4px}
+.skeleton-card{background:#fff;border:1px solid #E5E6EB;border-radius:4px;min-height:96px}
+
+/* 指标：Arco Statistic 平铺分隔，不做大数字卡片 */
+.work-kpis{gap:0;background:#fff;border:1px solid #E5E6EB;border-radius:4px;overflow:hidden}
+.work-kpis>div{border:0;border-right:1px solid #F0F1F3;border-radius:0;padding:14px 16px;background:#fff}
+.work-kpis>div:last-child{border-right:0}
+.work-kpis strong{font-size:22px;line-height:30px;letter-spacing:0;color:#1D2129}
+.work-kpis span,.work-kpis small{color:#86909C}
+.accent-text{color:#165DFF!important}
+.pane{border:1px solid #E5E6EB;border-radius:4px;background:#fff}
+.project-workflow{background:#fff;border:1px solid #E5E6EB;border-radius:4px;color:#4E5969}
+.project-workflow b{background:#E8F3FF;color:#165DFF;border-radius:50%}
+
+/* 首厂入口：白底描边，不用彩色大块 */
+.onboarding-start{background:#fff;border:1px solid #E5E6EB;border-radius:4px;padding:16px}
+.onboard-choice,.onboard-sample,.onboard-dairy{background:#fff;border:1px solid #E5E6EB;border-radius:4px;padding:14px}
+.onboard-choice:hover{border-color:#94BFFF}
+.onboard-choice p{color:#4E5969;font-size:13px}
+.onboard-next,.onboard-asset-ev{background:#F7F8FA;border:1px solid #E5E6EB;border-radius:4px;color:#4E5969}
+
+/* 编辑器 */
+.editor-top{background:#fff;border-bottom:1px solid #E5E6EB}
+.editor-project-name{color:#1D2129;border-left-color:#E5E6EB}
+.editor-center{background:#F2F3F5}
+.canvas-toolbar{background:#fff;border-bottom:1px solid #E5E6EB}
+.panel-tabbar button.active,.prop-tabs button.active{background:#E8F3FF;color:#165DFF;border-color:transparent}
+.seg button.active{background:#E8F3FF;border-color:#94BFFF;color:#165DFF}
+.scope-metrics{background:#F7F8FA;border-color:#E5E6EB;color:#4E5969}
+.root-node{background:#F2F3F5;color:#1D2129}
+.object-item{background:#fff;border-color:#F0F1F3;color:#4E5969}
+.object-item:hover{background:#F7F8FA}
+.object-item.selected{background:#E8F3FF;color:#165DFF;border-color:#94BFFF}
+.tree-child{background:#F7F8FA;color:#4E5969}
+.state-legend{background:#F7F8FA;border-color:#E5E6EB;color:#4E5969}
+.editor-template-card{border:1px solid #E5E6EB;border-radius:4px;background:#fff}
+.editor-template-card.selected{border-color:#165DFF;box-shadow:0 0 0 1px #165DFF}
+.map-hint{background:rgba(255,255,255,.94);border-color:#E5E6EB;color:#4E5969;border-radius:4px}
+.property-panel h3{color:#1D2129}
+.inspector-actions{background:#fff;border-top:1px solid #E5E6EB}
+.reading{background:#F7F8FA;border-color:#E5E6EB;border-radius:4px}
+.reading strong{color:#1D2129;font-size:18px}
+.property-panel form{background:#fff;border-color:#E5E6EB;border-radius:4px}
+.statusbar{background:#fff;border-top:1px solid #E5E6EB;color:#4E5969}
+.statusbar #sync{color:#4E5969}
+.count-badge{background:#FFECE8;color:#F53F3F}
+
+/* 运行态/全景：浅色框架，3D 视口保留深灰 */
+.runtime-shell,.panorama-shell{background:#F2F3F5}
+.runtime-top{background:#fff;border-bottom:1px solid #E5E6EB;min-height:56px;padding:8px 20px}
+.kpi{background:#fff;border:1px solid #E5E6EB;border-radius:4px}
+.kpi.normal{border-color:#AFF0B5}.kpi.alarm{border-color:#FDCDC5}
+.kpi.stale{border-color:#FFE4BA}.kpi.offline{border-color:#E5E6EB}
+.live-scene,.runtime-drawer{border:1px solid #E5E6EB;border-radius:4px;background:#fff}
+.scene-container,.panorama-scene .scene-container{background:#272E3B}
+.panorama-scene{border-color:#E5E6EB}
+.runtime-watermark{background:rgba(255,255,255,.9);border-color:#E5E6EB;color:#4E5969;border-radius:4px}
+.runtime-empty{background:#fff;color:#4E5969}
+.drawer-tabs button.active{background:#E8F3FF;color:#165DFF;border-color:transparent}
+.live-object{background:#fff;border-color:#F0F1F3;color:#4E5969}
+.live-object.selected{border-color:#94BFFF;background:#E8F3FF;color:#165DFF}
+.alarm-object{border-color:#FDCDC5;color:#CB2634}
+.live-detail .reading{border-color:#E5E6EB}
+.live-detail .reading:nth-child(even){background:#F7F8FA}
+.runtime-status{background:#fff;border-top:1px solid #E5E6EB;color:#4E5969}
+.panorama-object{background:#fff;border:1px solid #F0F1F3;color:#1D2129;border-radius:4px}
+.panorama-object:hover{background:#F7F8FA}
+.directory-icon{background:#E8F3FF;color:#165DFF;border-radius:4px}
+.panorama-heading h1,.runtime-brand{color:#1D2129}
+
+/* AI / 运维 / 账号 / 工程包 */
+.ai-steps>div{background:#fff;border:1px solid #E5E6EB;border-radius:4px;color:#4E5969}
+.ai-steps>div.active{background:#E8F3FF;border-color:#94BFFF;color:#165DFF}
+.ai-preview-box{background:#272E3B;border-color:#E5E6EB;border-radius:4px}
+.scene-mini{background:#272E3B}
+.ops-capacity{background:#fff;border:1px solid #E5E6EB;border-radius:4px}
+.ops-capacity-top p,.capacity-line,.capacity-meta-card p,.capacity-policy{color:#4E5969}
+.capacity-tile{background:#F7F8FA;border-color:#E5E6EB;border-radius:4px}
+.capacity-track{background:#E5E6EB}
+.capacity-track span{background:#165DFF}
+.capacity-warning{background:#FFF7E8;border-left-color:#FF7D00;color:#7A4A00}
+.capacity-meta-card{background:#F7F8FA;border-color:#E5E6EB;border-radius:4px}
+.capacity-meta-card strong{color:#1D2129}
+.capacity-releases a{color:#165DFF}
+.capacity-policy{border-top-color:#E5E6EB}
+.capacity-policy b{color:#1D2129}
+.ops-metric{background:#fff;border:1px solid #E5E6EB;border-radius:4px}
+.ops-audit,.audit-row{border-color:#F0F1F3;color:#4E5969}
+.account-row{border-bottom-color:#F0F1F3}
+.archive-panel,.archive-choice{border-color:#E5E6EB;border-radius:4px}
+.portable-summary,.portable-result{background:#F7F8FA;border-color:#E5E6EB;border-radius:4px}
+.portable-warnings{background:#FFF7E8;border-color:#FFE4BA;color:#7A4A00;border-radius:4px}
+.portable-footer{background:#fff;border-top-color:#E5E6EB}
+table{border-collapse:collapse;background:#fff}
+th{background:#F7F8FA;color:#4E5969;font-weight:500;text-align:left}
+th,td{border-bottom:1px solid #F0F1F3;padding:8px 12px;font-size:13px}
+tr:hover td{background:#F7F8FA}
+
+@media (max-width:760px){
+  .project-card{flex-direction:column}
+  .project-thumb{width:100%;flex:none;min-height:80px}
+  .work-kpis>div{border-right:0;border-bottom:1px solid #F0F1F3}
+}
+.project-body button,.project-body .button{justify-self:start;width:auto;min-width:120px}
+.project-thumb>*{width:100%;height:100%;object-fit:cover}
+.project-thumb svg{width:100%;height:100%}
+/* 旧酸奶厂示例页（app.css）同步 Arco */
+body>header{background:#fff;color:#1D2129;border-bottom:1px solid #E5E6EB}
+body>header a{color:#4E5969}body>header a:hover{color:#165DFF}
+.badge{border-color:#FFE4BA;color:#D25F00;background:#FFF7E8;border-radius:4px}
+.panel{background:rgba(255,255,255,.96);color:#1D2129;border:1px solid #E5E6EB;border-top:2px solid #165DFF;border-radius:4px;box-shadow:0 4px 10px rgba(0,0,0,.08)}
+.panel .sub{color:#86909C}
+.float-label{background:rgba(255,255,255,.96);color:#1D2129;border:1px solid #E5E6EB;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.hint{background:rgba(255,255,255,.92);color:#4E5969;border:1px solid #E5E6EB;border-radius:4px}
+/* 傻瓜式首页：3个大入口，删说明堆叠 */
+.hero-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hero-btn{display:grid;gap:4px;justify-items:start;text-align:left;padding:20px 18px;background:#fff;border:1px solid #E5E6EB;border-radius:4px;color:#1D2129;min-height:88px;cursor:pointer;text-decoration:none}
+.hero-btn strong{font-size:17px;font-weight:600}
+.hero-btn span{font-size:13px;color:#86909C}
+.hero-btn:hover{border-color:#94BFFF;background:#fff;color:#1D2129}
+.hero-btn.primary{background:#165DFF;border-color:#165DFF;color:#fff}
+.hero-btn.primary span{color:#BEDAFF}
+.hero-btn.primary:hover{background:#4080FF;color:#fff}
+.onboarding-start,.work-kpis,.project-workflow{display:none!important}
+.steps-bar{display:flex;gap:8px;margin:4px 0 12px}
+.steps-bar span{flex:1;text-align:center;padding:6px 4px;background:#F2F3F5;color:#86909C;border-radius:4px;font-size:13px}
+.steps-bar span.on{background:#E8F3FF;color:#165DFF;font-weight:600}
+@media (max-width:760px){.hero-actions{grid-template-columns:1fr}}
+.hero-btn{justify-content:flex-start}
+.portable-page-actions{display:none!important}
