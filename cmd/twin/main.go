@@ -53,6 +53,9 @@ func main() {
 	dbPath := flag.String("db", os.Getenv("TWIN_DB"), "SQLite 数据库文件路径")
 	rootFlag := flag.String("root", os.Getenv("TWIN_ROOT"), "静态文件根目录")
 	flag.Parse()
+	if err := configureRenderDemoAccount(); err != nil {
+		log.Printf("Render demo remains read-only: %v", err)
+	}
 
 	root := resolveRoot(*rootFlag)
 	if isRender() {
@@ -111,6 +114,10 @@ func main() {
 	}
 	if err := s.initStudio(); err != nil {
 		log.Fatal("init studio: ", err)
+	}
+	if err := s.seedRenderDemoAccount(); err != nil {
+		renderDemoAccountGate = ""
+		log.Printf("Render demo remains read-only: account initialization failed")
 	}
 	if err := studioRequireRecoveryForExistingAccounts(db); err != nil {
 		log.Fatal(err)

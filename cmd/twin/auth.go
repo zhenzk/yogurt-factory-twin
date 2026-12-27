@@ -15,7 +15,7 @@ const viewHint = "需要查看口令：服务端已设置 TWIN_VIEW_TOKEN，请�
 // Ignore old shared demo tokens, including values formerly in Git.
 func adminToken() string {
 	if isRender() {
-		return ""
+		return renderDemoAccountGate
 	}
 	return strings.TrimSpace(os.Getenv("TWIN_ADMIN_TOKEN"))
 }
@@ -25,6 +25,9 @@ func isRender() bool {
 	return v != "" && v != "0" && v != "false" && v != "no" && v != "off"
 }
 func authMode() string {
+	if isRender() && renderDemoAccountGate != "" {
+		return "demo-account"
+	}
 	if adminToken() != "" {
 		return "admin-token"
 	}
@@ -59,6 +62,9 @@ func checkWrite(r *http.Request) (string, *authErr) {
 	}
 	if a, ok := studioAccountWho(r); ok {
 		return "account:" + a.Username, nil
+	}
+	if isRender() {
+		return "", &authErr{403, "公开演示：请使用已授权的独立维护账号登录。", "demo_login_required"}
 	}
 	if adminToken() != "" {
 		if match(extractToken(r), adminToken()) {
@@ -96,6 +102,9 @@ func checkAudit(r *http.Request) (string, *authErr) {
 	}
 	if a, ok := studioAccountWho(r); ok {
 		return "account:" + a.Username, nil
+	}
+	if isRender() {
+		return "", &authErr{403, "公开演示：请使用已授权的独立维护账号登录。", "demo_login_required"}
 	}
 	if adminToken() != "" {
 		if match(extractToken(r), adminToken()) {
