@@ -454,8 +454,8 @@ func TestStudioSchemaArchiveAccountsMigrationV4(t *testing.T) {
 	if e := studioMigrate(db); e != nil {
 		t.Fatal(e)
 	}
-	if schemaVersion(t, db) != 5 {
-		t.Fatal("schema5 not reached")
+	if schemaVersion(t, db) != studioSchemaVersion {
+		t.Fatal("current schema not reached")
 	}
 	for _, tb := range studioSchemaV5Tables {
 		var n int
@@ -496,5 +496,36 @@ func TestStudioSchemaArchiveAccountsRejectUnexpectedV4(t *testing.T) {
 				t.Fatal("partial migration persisted")
 			}
 		})
+	}
+}
+
+func TestStudioSchemaV5ToV6KeepsDocuments(t *testing.T) {
+	db := schemaTestDB(t)
+	schemaV4Fixture(t, db)
+	for _, table := range studioSchemaV5Tables {
+		schemaExec(t, db, table.ddl)
+	}
+	schemaExec(t, db, "UPDATE studio_schema SET version=5 WHERE id=1")
+	schemaExec(t, db, "INSERT INTO studio_factories VALUES('f','existing',2,'draft exact','date')")
+	schemaExec(t, db, "INSERT INTO studio_releases VALUES('f',1,1,'release exact','date','note')")
+	schemaExec(t, db, "INSERT INTO studio_accounts VALUES('operator','fixture','salt','hash',1,'date','date')")
+	schemaExec(t, db, "INSERT INTO studio_creation VALUES('f','obj','creator','date')")
+	if e := studioCheckSchemaVersion(db); e != nil {
+		t.Fatal(e)
+	}
+	if schemaVersion(t, db) != 5 {
+		t.Fatal("preflight mutated historical schema")
+	}
+	if e := studioMigrate(db); e != nil {
+		t.Fatal(e)
+	}
+	if schemaVersion(t, db) != 6 {
+		t.Fatal("schema6 not reached")
+	}
+	for q, want := range map[string]string{"SELECT document FROM studio_factories WHERE id='f'": "draft exact", "SELECT document FROM studio_releases WHERE factory_id='f'": "release exact", "SELECT password_hash FROM studio_accounts WHERE username='operator'": "hash", "SELECT creator FROM studio_creation WHERE factory_id='f'": "creator"} {
+		var got string
+		if e := db.QueryRow(q).Scan(&got); e != nil || got != want {
+			t.Fatal(q, got, e)
+		}
 	}
 }

@@ -229,11 +229,27 @@ func sceneRemove(f *StudioFactory, id string) error {
 			if len(t.Devices) > 0 {
 				return errors.New("不能删除仍有设备的车间")
 			}
+			kept := f.Connections[:0]
+			for _, edge := range f.Connections {
+				if edge.From != id && edge.To != id {
+					kept = append(kept, edge)
+				}
+			}
+			f.Connections = kept
 			f.Workshops = append(f.Workshops[:i], f.Workshops[i+1:]...)
 			return nil
 		}
 		for j := range t.Devices {
 			if t.Devices[j].ID == id {
+				// A deleted device cannot remain a connector endpoint. Preserve all
+				// unrelated links and make this explicit in the command preview.
+				kept := t.Connections[:0]
+				for _, edge := range t.Connections {
+					if edge.From != id && edge.To != id {
+						kept = append(kept, edge)
+					}
+				}
+				t.Connections = kept
 				t.Devices = append(t.Devices[:j], t.Devices[j+1:]...)
 				return nil
 			}
@@ -395,10 +411,27 @@ func applySceneCommand(f *StudioFactory, raw []byte) (string, error) {
 		if !studioIDPattern.MatchString(c.ID) {
 			return "", errors.New("对象 ID 无效")
 		}
+		var removedEdges int
+		for _, edge := range f.Connections {
+			if edge.From == c.ID || edge.To == c.ID {
+				removedEdges++
+			}
+		}
+		for _, ws := range f.Workshops {
+			for _, edge := range ws.Connections {
+				if edge.From == c.ID || edge.To == c.ID {
+					removedEdges++
+				}
+			}
+		}
 		if e := sceneRemove(f, c.ID); e != nil {
 			return "", e
 		}
-		return "删除对象 " + c.ID, nil
+		change := "删除对象 " + c.ID
+		if removedEdges > 0 {
+			change += fmt.Sprintf("（同时解除 %d 条关联连线）", removedEdges)
+		}
+		return change, nil
 	case "setGround":
 		obj, e := sceneFields(raw, "op", "name", "description", "cellSize", "groundColor", "groundTexture")
 		if e != nil {

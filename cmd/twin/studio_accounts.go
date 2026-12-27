@@ -231,7 +231,7 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 	w.Header().Set("Cache-Control", "no-store")
 	if p == "account/session" && r.Method == http.MethodGet {
 		who, personal := studioAccountWho(r)
-		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "Super": personal && who.Username == "matt", "SecureTransport": studioApprovedAccountTransport(r)})
+		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r)})
 		return
 	}
 	if adminToken() == "" {
@@ -250,9 +250,8 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 		s.studioAccountLogout(w, r)
 		return
 	}
-	who, personal := studioAccountWho(r)
-	if !studioRecovery(r) && !(personal && who.Username == "matt") {
-		errJSON(w, 403, "账号管理需超级管理员登录")
+	if !studioRecovery(r) {
+		errJSON(w, 403, "账号管理需实例恢复口令")
 		return
 	}
 	if p != "account/users" {
@@ -376,20 +375,6 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 		}
 		var res sql.Result
 		res, e = tx.Exec("UPDATE studio_accounts SET enabled=?,updated_at=? WHERE username=?", enabled, now, req.Username)
-		if e == nil {
-			n, _ := res.RowsAffected()
-			if n != 1 {
-				errJSON(w, 404, "账号不存在")
-				return
-			}
-		}
-	case "delete":
-		if req.Username == "matt" {
-			errJSON(w, 403, "超级管理员账号不能删除")
-			return
-		}
-		var res sql.Result
-		res, e = tx.Exec("DELETE FROM studio_accounts WHERE username=?", req.Username)
 		if e == nil {
 			n, _ := res.RowsAffected()
 			if n != 1 {

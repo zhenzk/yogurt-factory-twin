@@ -23,6 +23,7 @@ type StudioPoint struct {
 	Min, Max, Base, PeriodSec             float64
 	AlarmEnabled                          bool
 	AlarmLow, AlarmHigh                   float64
+	LegacyPointID, LegacyBehavior         string `json:",omitempty"`
 }
 type StudioRelease struct {
 	Version, DraftRevision int
@@ -332,7 +333,7 @@ func (s *Server) studioReleaseAssets(f StudioFactory, rel StudioRelease) ([]Stud
 	return a, nil
 }
 func (s *Server) studioPublishedList(w http.ResponseWriter, r *http.Request) {
-	rows, e := s.db.Query("SELECT r.document,r.version,h.updated_at FROM studio_release_heads h JOIN studio_releases r ON r.factory_id=h.factory_id AND r.version=h.active_version ORDER BY h.updated_at DESC LIMIT 200")
+	rows, e := s.db.Query("SELECT r.document,r.version,h.updated_at FROM studio_release_heads h JOIN studio_releases r ON r.factory_id=h.factory_id AND r.version=h.active_version WHERE h.factory_id NOT IN (?,?) ORDER BY h.updated_at DESC LIMIT 200", studioExampleID, oldDemoSeedFactory)
 	if e != nil {
 		errJSON(w, 500, "读取发布列表失败")
 		return
@@ -505,6 +506,17 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 func validateStudioPoint(p StudioPoint) error {
 	if !studioIDPattern.MatchString(p.ID) || !studioName(p.Name, 64) || utf8.RuneCountInString(p.Unit) > 16 || utf8.RuneCountInString(p.Address) > 240 || utf8.RuneCountInString(p.Node) > 120 {
 		return errors.New("点位编号、名称、单位、地址或语义节点无效")
+	}
+	if p.LegacyPointID != "" && !studioIDPattern.MatchString(strings.ReplaceAll(p.LegacyPointID, ".", "_")) {
+		return errors.New("原始示意点位编号无效")
+	}
+	switch p.LegacyBehavior {
+	case "", "value", "status", "alarm":
+	default:
+		return errors.New("原始示意点位类型无效")
+	}
+	if p.LegacyBehavior != "" && p.LegacyPointID == "" {
+		return errors.New("缺少原始示意点位编号")
 	}
 	switch p.Source {
 	case "simulate":

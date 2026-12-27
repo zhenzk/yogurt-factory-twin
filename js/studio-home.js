@@ -1,18 +1,20 @@
 (()=>{'use strict';
 const {$,make,notify,request,json,editorURL,runtimeURL,bindToken,startHealth,imageFor,copy}=StudioUI;
-let demo=false,projects=[],isAdmin=false,pageNo=0,projectEpoch=0,assetList=[],templates=[],activeSection='projects',sectionLoaded=new Set();
-const sectionNames={projects:'工厂项目',templates:'设备模板',assets:'模型资产',ai:'AI 建模',sources:'数据源',ops:'平台运维',settings:'设置'},privateSections=['templates','assets','ai','sources','ops','settings'];
+let demo=false,projects=[],isAdmin=false,pageNo=0,projectEpoch=0,exampleEpoch=0,assetList=[],templates=[],activeSection='example',sectionLoaded=new Set();
+const exampleID='sample-legacy-yogurt',systemExamples=new Set([exampleID,'sample-dairy-20261227000000000000000000000001']);
+const sectionNames={example:'示例工厂',projects:'工厂列表',new:'新建工厂',settings:'设置',templates:'设备模板',assets:'模型资产',ai:'AI 建模',sources:'数据源',ops:'平台运维'};
+const privateSections=['templates','assets','ai','sources','ops'];
 const fmt=n=>n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.ceil((n||0)/1024)+' KiB';
 const link=(txt,href,cls='button')=>{const a=make('a',txt,cls);a.href=href;return a};
 const badge=(text,type)=>make('span',text,'pill '+type);
 function error(host,e){host.replaceChildren(make('div',e.message||String(e),'empty-state error'));notify(e.message||String(e),true)}
 function svg(tag,attrs={}){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e}
 function miniMap(f){
- const map=svg('svg',{viewBox:'0 0 320 136',role:'img','aria-label':'工厂布局示意'}),ts=f.Workshops||[];map.append(svg('rect',{width:320,height:136,fill:'#1b282e'}));
- for(let x=0;x<=320;x+=16)map.append(svg('path',{d:'M'+x+' 0V136',stroke:'#27373e','stroke-width':'.7'}));for(let y=0;y<=136;y+=16)map.append(svg('path',{d:'M0 '+y+'H320',stroke:'#27373e','stroke-width':'.7'}));
- if(!ts.length){const t=svg('text',{x:160,y:70,fill:'#8fa4a9','font-size':12,'text-anchor':'middle'});t.textContent='空白厂区网格';map.append(t);return map}
+ const map=svg('svg',{viewBox:'0 0 320 136',role:'img','aria-label':'工厂布局示意'}),ts=f.Workshops||[];map.append(svg('rect',{width:320,height:136,fill:'#F2F3F5'}));
+ for(let x=0;x<=320;x+=16)map.append(svg('path',{d:'M'+x+' 0V136',stroke:'#E5E6EB','stroke-width':'.7'}));for(let y=0;y<=136;y+=16)map.append(svg('path',{d:'M0 '+y+'H320',stroke:'#E5E6EB','stroke-width':'.7'}));
+ if(!ts.length){const t=svg('text',{x:160,y:70,fill:'#86909C','font-size':12,'text-anchor':'middle'});t.textContent='空白厂区网格';map.append(t);return map}
  const loX=Math.min(...ts.map(t=>t.X)),hiX=Math.max(...ts.map(t=>t.X+t.W)),loZ=Math.min(...ts.map(t=>t.Z)),hiZ=Math.max(...ts.map(t=>t.Z+t.D)),s=Math.min(280/(hiX-loX||1),100/(hiZ-loZ||1),40);
- const ox=160-(hiX+loX)*s/2,oy=68-(hiZ+loZ)*s/2;for(const t of ts){const x=ox+t.X*s,z=oy+t.Z*s,w=Math.max(2,t.W*s-2),h=Math.max(2,t.D*s-2);map.append(svg('rect',{x,y:z,width:w,height:h,rx:2,fill:t.Color||'#60777b',stroke:'#9db5b7','stroke-width':'.6'}));if(w>34&&h>16){const label=svg('text',{x:x+w/2,y:z+h/2+3,'font-size':Math.min(10,w/5),fill:'#112328','text-anchor':'middle'});label.textContent=t.Name.slice(0,8);map.append(label)}}return map
+ const ox=160-(hiX+loX)*s/2,oy=68-(hiZ+loZ)*s/2;for(const t of ts){const x=ox+t.X*s,z=oy+t.Z*s,w=Math.max(2,t.W*s-2),h=Math.max(2,t.D*s-2);map.append(svg('rect',{x,y:z,width:w,height:h,rx:2,fill:t.Color||'#60777b',stroke:'#4E5969','stroke-width':'.6'}));if(w>20&&h>12){const label=svg('text',{x:x+w/2,y:z+h/2+2,'font-size':Math.max(5,Math.min(10,(w-4)/Math.min(8,t.Name.length))),fill:'#112328','text-anchor':'middle'});label.textContent=t.Name.slice(0,8);map.append(label)}}return map
 }
 function statusText(s){const a=s.filter(x=>x.State==='alarm').length,o=s.filter(x=>x.State==='offline').length,t=s.filter(x=>x.State==='stale').length;return a+' 告警 · '+o+' 离线 · '+t+' 陈旧'}
 async function hydrate(cards,epoch){
@@ -28,16 +30,81 @@ function renderProjects(){const epoch=++projectEpoch,host=$('factories'),query=$
  if(!subset.length){const box=make('div',null,'empty-state project-empty');box.append(make('strong',query?'未找到匹配项目':isAdmin?'从第一个工厂项目开始':'暂无已发布工厂'),make('p',query?'请更换搜索词。':isAdmin?'创建厂区、布置车间与设备，再发布为独立运行版本。':'由管理员发布后，已发布项目会出现在这里。','muted'));if(isAdmin&&!query){const b=make('button','＋ 新建工厂','primary');b.onclick=openCreate;box.append(b)}host.append(box);return}
  const queue=[];for(const item of subset){const card=make('article',null,'project-card'),v=item.ActiveVersion||item.Version||0,thumb=make('div',null,'project-thumb skeleton-thumb'),version=make('div',null,'project-title');
  version.append(make('h3',item.Name),badge(v?'运行中':'未发布',v?'runtime':'draft'));if(String(item.ID).startsWith('sample-'))version.append(badge('示意样板 · 非实际工厂','draft'));const detail=make('p','正在读取布局…','muted'),status=make('p',v?(demo?'正在读取模拟状态…':'数据待接入 · 暂无运行数据'):'尚未发布，无运行状态','tiny');
- const info=make('div',null,'project-body'),visit=badge(item.VisitState==='open'?'访客已开放':item.VisitState==='review'?'访客待重新审查':'访客未开放',item.VisitState==='open'?'runtime':item.VisitState==='review'?'draft':'neutral');info.append(version,detail,status);if(isAdmin){info.append(visit);info.append(make("small",StudioAccounts.label(item),"tiny creator-info"))}info.append(make('small',+new Date(item.UpdatedAt).toLocaleString(),'tiny'));
+ const info=make('div',null,'project-body'),visit=badge(item.VisitState==='open'?'访客已开放':item.VisitState==='review'?'访客待重新审查':'访客未开放',item.VisitState==='open'?'runtime':item.VisitState==='review'?'draft':'neutral');info.append(version,detail,status);if(isAdmin){info.append(visit);info.append(make("small",StudioAccounts.label(item),"tiny creator-info"))}{const t=Date.parse(item.UpdatedAt||'');if(Number.isFinite(t))info.append(make('small','更新：'+new Date(t).toLocaleString(),'tiny'))};
  const buttons=make('div',null,'card-actions');if(isAdmin){const guide=make('button','继续建厂');guide.type='button';guide.onclick=()=>StudioOnboarding.open(item.ID);const exportBtn=make('button','导出项目包');exportBtn.type='button';exportBtn.className='portable-export-button';exportBtn.onclick=()=>StudioPortable.openExport(item.ID);buttons.append(guide,link('组态编辑',editorURL(item.ID),'button'),exportBtn)}if(v){if(isAdmin)buttons.append(link('参观导览',editorURL(item.ID)+'&visit=1','button'));buttons.append(link('查看工厂全景',runtimeURL(item.ID),'button primary'));}else if(isAdmin){const b=make('button','尚未发布');b.disabled=true;buttons.append(b)}info.append(buttons);card.append(thumb,info);host.append(card);queue.push({item,thumb,detail,status,visit})}
  hydrate(queue,epoch)
 }
-async function projectLoad(){const host=$('factories');try{let data;try{data=await request('/api/studio/factories');isAdmin=true}catch(e){if(e.status!==403)throw e;data=await request('/api/studio/published');isAdmin=false}projects=data.factories||[];$('roleBadge').textContent=isAdmin?'编辑权限':'只读权限';$('roleBadge').classList.toggle('runtime',isAdmin);$('projectWorkflow').hidden=!isAdmin;$('newProject').hidden=!isAdmin;$('newProject').disabled=!isAdmin;privateSections.forEach(k=>{const b=document.querySelector('[data-section="'+k+'"]');b.hidden=!isAdmin;b.disabled=!isAdmin});const real=projects.filter(x=>!String(x.ID).startsWith('sample-')),n=real.filter(x=>x.ActiveVersion||x.Version).length;$('projectTotal').textContent=real.length;$('publishedTotal').textContent=n;$('draftTotal').textContent=isAdmin?real.length-n:'—';StudioOnboarding.setAdmin(isAdmin);StudioPortable.setAdmin(isAdmin);renderProjects();return true}catch(e){error(host,e);$('roleBadge').textContent='需要授权';$('newProject').disabled=true;StudioOnboarding.setAdmin(false);StudioPortable.setAdmin(false);return false}}
-function openCreate(){if(isAdmin)StudioOnboarding.create('blank',false)}
-function showSection(name,updateHash=true){if(!sectionNames[name]||!isAdmin&&privateSections.includes(name))name='projects';if(activeSection==='ai'&&name!=='ai')StudioAIUI.leave();activeSection=name;if(updateHash&&location.hash!=='#'+name)history.replaceState(null,'','#'+name);
+function setProjectAccess(admin,authorized){
+ isAdmin=!!admin;
+ $('roleBadge').textContent=isAdmin?'编辑权限':authorized?'只读权限':'需要授权';
+ $('roleBadge').classList.toggle('runtime',isAdmin);
+ $('newProject').hidden=!isAdmin;$('newProject').disabled=!isAdmin;
+ $('createAuth').hidden=isAdmin;$('settingsTools').hidden=!isAdmin;$('settingsReadOnly').hidden=isAdmin;
+ for(const k of privateSections){const b=document.querySelector('[data-section="'+k+'"]');if(b)b.disabled=!isAdmin}
+ StudioOnboarding.setAdmin(isAdmin);StudioPortable.setAdmin(isAdmin);
+}
+function renderProjectCounts(){
+ const n=projects.filter(x=>x.ActiveVersion||x.Version).length;
+ $('projectTotal').textContent=projects.length;$('publishedTotal').textContent=n;$('draftTotal').textContent=isAdmin?projects.length-n:'—';
+}
+async function projectLoad(){
+ const host=$('factories');try{let data,admin;try{data=await request('/api/studio/factories');admin=true}catch(e){if(e.status!==403)throw e;data=await request('/api/studio/published');admin=false}
+ // Only reserved server-generated IDs are excluded. Historic user-created
+ // teaching projects or imported sample projects remain in the user's list.
+ projects=(data.factories||[]).filter(f=>!systemExamples.has(String(f.ID)));
+ setProjectAccess(admin,true);renderProjectCounts();renderProjects();return true;
+ }catch(e){projectEpoch++;projects=[];setProjectAccess(false,false);renderProjectCounts();$('projectCount').textContent='';$('projectPager').hidden=true;error(host,e);return false}
+}
+function openAccount(){if(window.StudioAccounts?.open)StudioAccounts.open();else $('accountAccess')?.click()}
+function openCreate(){showSection('new')}
+const metricValue=n=>Number.isInteger(n)&&n>=0?String(n):'待核对';
+async function loadExample(){
+ const epoch=++exampleEpoch,host=$('exampleContent'),refresh=$('exampleRefresh');
+ refresh.disabled=true;host.replaceChildren(make('div',null,'skeleton-card'));
+ try{
+   let d;try{d=await request('/api/studio/example')}catch(e){if(!isAdmin||e.status!==404)throw e;d=await request('/api/studio/example?draft=1')}if(epoch!==exampleEpoch)return;
+   if(d.FactoryID!==exampleID||d.Sample!==true)throw new Error('示例工厂尚未配置完成，请联系维护人员。');
+   const v=Number(d.PublishedVersion)||0,card=make('article',null,'example-factory-card'),map=make('div',null,'example-map'),info=make('div',null,'example-info');
+   map.append(make('div',v?'正在读取已发布厂区布局…':'示例尚未发布','example-map-placeholder'));
+   const title=make('div',null,'example-title');title.append(make('h2',d.Name||'酸奶教学工厂'),badge('教学示意 · 非实际工厂','draft'),badge(v?'已发布 V'+v:'尚未发布',v?'runtime':'neutral'));info.append(title);
+   info.append(make('p','查看完整厂区、车间、设备及数据点位，体验与新建工厂相同的三维运行和组态流程。','muted'));
+   const metrics=make('dl',null,'example-metrics');for(const [label,n] of [['车间 / 区域',d.WorkshopCount],['设备',d.DeviceCount],['点位绑定',d.BindingCount],['唯一点位',d.UniquePointCount]]){const row=make('div');row.append(make('dt',label),make('dd',metricValue(n)));metrics.append(row)}info.append(metrics);
+   info.append(make('p',demo?'当前为演示模式，运行值与告警均是模拟数据，不代表现场。':'当前为正式模式，示例只展示教学布局和点位配置，不生成模拟值或告警。','example-data-note'));
+   const actions=make('div',null,'example-actions');
+   if(v){const a=link('查看示例工厂',runtimeURL(d.FactoryID),'button primary');a.id='exampleOpen';actions.append(a)}else {const disabled=make('button','示例尚未发布');disabled.disabled=true;actions.append(disabled)}
+   if(isAdmin){const a=link('组态编辑示例',editorURL(d.FactoryID),'button');a.id='exampleEdit';actions.append(a)}
+   info.append(actions);card.append(map,info);host.replaceChildren(card);
+   if(v){try{const snap=await request('/api/studio/runtime/'+encodeURIComponent(d.FactoryID));if(epoch===exampleEpoch&&snap.Factory)map.replaceChildren(miniMap(snap.Factory))}catch(e){if(epoch===exampleEpoch)map.replaceChildren(make('div','已发布布局暂不可读，请核对查看权限后重试。','example-map-placeholder'))}}
+ }catch(e){if(epoch!==exampleEpoch)return;const empty=make('div',null,'empty-state example-empty');empty.append(make('strong',e.status===403?'需要查看权限':'示例工厂暂不可访问'),make('p',e.status===403?'请使用维护账号或访问口令登录。':e.message||'请刷新后重试。','muted'));if(e.status===403){const b=make('button','登录 / 账号管理','primary');b.type='button';b.onclick=openAccount;empty.append(b)}host.replaceChildren(empty)}
+ finally{if(epoch===exampleEpoch)refresh.disabled=false}
+}
+async function loadSettings(){
+ const box=$('settingsSession'),b=$('settingsAccount');
+ try{const ses=await StudioAccounts.check();
+   if(ses?.Recovery){box.textContent='已使用实例恢复口令。可创建、停用或重设维护账号。日常操作建议使用个人账号。';b.textContent='账号管理'}
+   else if(ses?.Personal){box.textContent='当前维护人：'+(ses.Name||ses.Username||'已登录')+'。个人账号具有相同的日常组态、编辑及发布权限。';b.textContent='当前账号'}
+   else {box.textContent=isAdmin?'当前为本机维护模式。如需账号署名，请配置实例恢复口令。':'使用自己的维护账号登录，或使用获得的访问口令。';b.textContent='维护账号登录'}
+ }catch(e){box.textContent='账号状态暂不可读，请重试。'}
+}
+function showSection(name,updateHash=true){
+ if(!Object.hasOwn(sectionNames,name))name='example';
+ if(!isAdmin&&privateSections.includes(name))name='settings';
+ if(activeSection==='ai'&&name!=='ai')StudioAIUI.leave();
+ activeSection=name;
+ if(updateHash&&location.hash!=='#'+name)history.pushState(null,'','#'+name);
  for(const sec of document.querySelectorAll('[data-work-section]'))sec.hidden=sec.dataset.workSection!==name;
- for(const b of document.querySelectorAll('[data-section]')){const a=b.dataset.section===name;b.classList.toggle('active',a);if(a)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}$('activeTitle').textContent=sectionNames[name];
- if(name==='templates'&&!sectionLoaded.has(name))loadTemplates();if(name==='assets'&&!sectionLoaded.has(name))loadAssets();if(name==='ops')loadOps();if(name==='settings')loadSettings();if(name==='ai')StudioAIUI.enter(()=>{sectionLoaded.delete('assets')});document.title='数字孪生工厂 · 工厂组态中心 · '+sectionNames[name]
+ for(const b of document.querySelectorAll('[data-section]')){
+   const current=b.dataset.section===name||(b.id==='navSettings'&&privateSections.includes(name));
+   b.classList.toggle('active',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
+ $('activeTitle').textContent=sectionNames[name];
+ if(name==='example')loadExample();
+ if(name==='templates'&&!sectionLoaded.has(name))loadTemplates();
+ if(name==='assets'&&!sectionLoaded.has(name))loadAssets();
+ if(name==='ops')loadOps();
+ if(name==='settings')loadSettings();
+ if(name==='ai')StudioAIUI.enter(()=>{sectionLoaded.delete('assets')});
+ document.title='数字孪生工厂 · '+sectionNames[name];
 }
 function libraryCard(model,title,subtitle,meta,kind='model'){const c=make('article',null,'library-card'),pic=imageFor(model,kind==='texture'?'贴图':title),body=make('div',null,'library-body');body.append(make('h3',title),make('p',subtitle,'tiny'),make('small',meta,'tiny'));c.append(pic,body);return c}
 function renderTemplates(){const host=$('homeTemplates'),cat=$('homeTemplateCategory').value,q=$('homeTemplateSearch').value.trim().toLowerCase(),list=templates.filter(t=>(!cat||t.Category===cat)&&(!q||[t.Name,t.ModelName,t.Tile.Model].some(x=>String(x||'').toLowerCase().includes(q))));host.replaceChildren();$('homeTemplateCount').textContent=list.length+' 项';for(const t of list){const c=libraryCard(t.Tile.Model,t.Name,t.Category+' · '+(t.ModelName||'自定义型号'),t.WidthMeters+' × '+t.DepthMeters+' m · '+(t.Tile.Points||[]).length+' 点位');c.querySelector('.library-body').append(badge(t.Available?(t.Origin==='builtin'?'标准模板':'自定义模板'):'资产缺失',t.Available?'runtime':'bad'));host.append(c)}if(!list.length)host.append(make('div','未找到匹配模板。','empty-state'))}
@@ -90,32 +157,29 @@ async function loadOps(){try{const r=await request('/api/studio/ops'),m=r.Metric
  const audit=$('opsAudit');audit.replaceChildren();const head=make('div',null,'audit-row audit-head');for(const t of ['时间','操作','维护人 / 对象','修订'])head.append(make('span',t));audit.append(head);for(const a of r.Audit){const row=make('div',null,'audit-row');row.append(make('span',new Date(a.At).toLocaleString()),make('strong',a.Action),make('span',(a.Actor==='administrator'?'恢复口令/历史未署名':a.Actor==='local-editor'?'本机/历史未署名':a.Actor)+' · '+a.Target.slice(0,24)),make('span','R'+a.Revision+' / G'+a.Generation));audit.append(row)}if(!r.Audit.length)audit.append(make('p','暂无操作审计。','empty-state'))}catch(e){renderCapacity(null);error($('opsAudit'),e)}}
 bindToken();startHealth(mode=>{if(demo&&mode==='production')location.reload()});
 for(const el of document.querySelectorAll('[data-section],[data-go]'))el.onclick=()=>showSection(el.dataset.section||el.dataset.go);
-StudioOnboarding.install({refresh:projectLoad});StudioPortable.install({refresh:projectLoad});$('newProject').onclick=openCreate;
+StudioOnboarding.install({refresh:projectLoad,created:()=>showSection('projects')});
+StudioPortable.install({refresh:async()=>{await projectLoad();showSection('projects')}});
+$('newProject').onclick=openCreate;$('createLogin').onclick=openAccount;$('settingsAccount').onclick=openAccount;$('settingsToken').onclick=()=>$('token').click();$('exampleRefresh').onclick=loadExample;
 $('projectSearch').oninput=()=>{pageNo=0;renderProjects()};$('projectPrev').onclick=()=>{pageNo--;renderProjects()};$('projectNext').onclick=()=>{pageNo++;renderProjects()};$('refresh').onclick=projectLoad;
 $('homeTemplateCategory').onchange=$('homeTemplateSearch').oninput=renderTemplates;$('homeTemplateRefresh').onclick=loadTemplates;
 $('assetFilter').onchange=$('assetSearch').oninput=renderAssets;$('assetRefresh').onclick=loadAssets;$('newAsset').onclick=()=>$('assetDialog').showModal();$('cancelAsset').onclick=$('cancelAsset2').onclick=()=>$('assetDialog').close();$('assetKind').onchange=()=>{$('assetFile').accept=$('assetKind').value==='model'?'.glb':'.png,.jpg,.jpeg';$('assetFile').value=''};
 $('upload').onsubmit=async e=>{e.preventDefault();const b=e.submitter,file=$('assetFile').files[0];if(!file)return;b.disabled=true;b.textContent='正在导入…';try{const k=$('assetKind').value;if(file.size>(k==='model'?24:8)*1048576)throw Error('文件大小超出限制');await request('/api/studio/assets?kind='+k+'&name='+encodeURIComponent(file.name),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}});$('assetFile').value='';$('assetDialog').close();notify('资产已导入');await loadAssets()}catch(e){notify(e.message,true)}finally{b.disabled=false;b.textContent='上传资产'}};
 $('makePrompt').onclick=()=>{const desc=$('modelPrompt').value.trim();if(!desc){notify('请先填写设备或建筑描述',true);return}$('promptResult').value='请编写可在 Blender 4.x 运行的独立 bpy 参数化建模脚本：\n'+desc+'\n要求：真实米制、Z 轴朝上、原点在底部中心；写实低饱和工业材质、语义部件命名、旋转轴正确、内嵌 PNG/JPEG 贴图≤4096×4096；建议减面至10万三角面内。不得联网、调用 shell、删除文件或执行外部代码。输出 glTF 2.0 二进制 GLB 导出步骤并检查比例、法线、材质与节点。不要虚构实时点位。'};
 $('copyPrompt').onclick=async()=>{if($('promptResult').value&&await copy($('promptResult').value))notify('提示词已复制')};$('refreshOps').onclick=loadOps;
-function requested(){const h=location.hash.slice(1);return h==='upload'?'assets':sectionNames[h]?h:'projects'}
-async function boot(){try{demo=(await request('/api/health')).studioMode==='demo'}catch{demo=false}if(demo){$('dataModeLabel').textContent='模拟';$('dataModeHint').textContent='演示模式 · 无真实采集连接';$('demoSource').hidden=false;$('sourceIntro').textContent='演示模式允许模拟数据；真实来源当前仅支持组态记录。'}const ok=await projectLoad();showSection(requested());const setup=new URLSearchParams(location.search).get('setup');if(ok&&isAdmin&&setup&&projects.some(p=>p.ID===setup))StudioOnboarding.open(setup)}
-addEventListener('hashchange',()=>showSection(requested(),false));boot();
+function requested(){const h=location.hash.slice(1);return h==='upload'?'assets':Object.hasOwn(sectionNames,h)?h:'example'}
+async function boot(){
+ try{demo=(await request('/api/health')).studioMode==='demo'}catch{demo=false}
+ $('dataModeLabel').textContent=demo?'模拟':'待接入';
+ $('dataModeHint').textContent=demo?'演示模式 · 无真实采集连接':'未配置实际采集连接';
+ $('demoSource').hidden=!demo;
+ if(demo)$('sourceIntro').textContent='演示模式允许模拟数据；真实来源当前仅支持组态记录。';
+ const ok=await projectLoad(),setup=new URLSearchParams(location.search).get('setup');
+ const resume=ok&&isAdmin&&setup&&projects.some(p=>p.ID===setup);
+ const initial=resume?'projects':requested();
+ if(location.hash!=='#'+initial)history.replaceState(null,'','#'+initial);
+ showSection(initial,false);if(resume)StudioOnboarding.open(setup);
+}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h==='upload'||Object.hasOwn(sectionNames,h))showSection(requested(),false)});
+addEventListener('popstate',()=>{const name=requested();if(name!==activeSection)showSection(name,false)});
+boot();
 })();
-async function loadSettings(){const box=$('settingsBox');try{const ses=await request('/api/studio/account/session');if(!ses.Super&&!ses.Recovery){box.replaceChildren(make('p','只有超级管理员（matt）登录后才能维护账号。点右上「维护账号登录」。'));return}
-const d=await request('/api/studio/account/users');box.replaceChildren();
-const tbl=make('table');tbl.innerHTML='<tr><th>账号</th><th>姓名</th><th>状态</th><th>操作</th></tr>';
-for(const u of d.Users){const tr=make('tr');tr.innerHTML='<td>'+u.Username+(u.Username==='matt'?'（超级管理员）':'')+'</td><td>'+u.Name+'</td><td>'+(u.Enabled?'启用':'停用')+'</td>';const td=make('td');
-const act=async(a,extra={})=>{try{await request('/api/studio/account/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({Action:a,Username:u.Username,...extra})});notify('已保存');loadSettings()}catch(e){notify(e.message,true)}};
-const b1=make('button',u.Enabled?'停用':'启用');b1.onclick=()=>act('enable',{Enabled:!u.Enabled});
-const b2=make('button','重置密码');b2.onclick=()=>{const pw=prompt('新密码（至少12位）');if(pw)act('reset',{Password:pw})};
-td.append(b1,b2);
-if(u.Username!=='matt'){const b3=make('button','删除');b3.onclick=()=>{if(confirm('删除账号 '+u.Username+'？'))act('delete')};td.append(b3)}
-tr.append(td);tbl.append(tr)}
-box.append(tbl);
-const f=make('div');f.style.marginTop='16px';
-const iu=make('input');iu.placeholder='新账号（小写英文）';const iname=make('input');iname.placeholder='姓名';const ip=make('input');ip.type='password';ip.placeholder='密码（至少12位）';
-const add=make('button','新增维护账号','primary');add.onclick=async()=>{try{await request('/api/studio/account/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({Action:'create',Username:iu.value.trim(),Name:iname.value.trim(),Password:ip.value})});notify('已新增');loadSettings()}catch(e){notify(e.message,true)}};
-f.append(iu,iname,ip,add);box.append(f);
-}catch(e){box.replaceChildren(make('p',e.message))}}
-
-{const b=$('navNewFactory');if(b)b.onclick=()=>{showSection('projects');const h=$('heroNew');if(h)h.click()}}

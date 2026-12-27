@@ -373,3 +373,66 @@ func TestStudioAccountRevocationBusinessWriteOrdering(t *testing.T) {
 		t.Fatal("revoked AI mutated")
 	}
 }
+
+func TestStudioAccountsNoNameBasedPrivileges(t *testing.T) {
+	t.Setenv("TWIN_ADMIN_TOKEN", "fixture-recovery-1")
+	t.Setenv("TWIN_VIEW_TOKEN", "fixture-viewer-1")
+	t.Setenv("RENDER", "")
+	db, e := sql.Open("sqlite", filepath.Join(t.TempDir(), "identity.db"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	s := &Server{db: db}
+	if e = s.initStudio(); e != nil {
+		t.Fatal(e)
+	}
+	call := func(method, path, token, cookie string, data any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(data)
+		r := httptest.NewRequest(method, "http://127.0.0.1:8080"+path, bytes.NewReader(raw))
+		r.RemoteAddr = "127.0.0.1:12345"
+		r.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			r.Header.Set("X-Twin-Token", token)
+		}
+		if cookie != "" {
+			r.Header.Set("Cookie", cookie)
+		}
+		w := httptest.NewRecorder()
+		s.route(w, r)
+		return w
+	}
+	user := map[string]any{"Action": "create", "Username": "matt", "Name": "fixture-maintainer", "Password": "fixture-not-a-default-secret"}
+	if w := call("POST", "/api/studio/account/users", "fixture-recovery-1", "", user); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w := call("POST", "/api/studio/account/login", "", "", map[string]string{"Username": "matt", "Password": "fixture-not-a-default-secret"})
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	c := w.Result().Cookies()[0]
+	cookie := c.Name + "=" + c.Value
+	// A named maintainer can edit normally, but the username cannot grant recovery authority.
+	if w = call("GET", "/api/studio/factories", "", cookie, nil); w.Code != 200 {
+		t.Fatal(w.Code)
+	}
+	if w = call("GET", "/api/studio/account/users", "", cookie, nil); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	if w = call("POST", "/api/studio/account/users", "", cookie, map[string]any{"Action": "enable", "Username": "matt", "Enabled": false}); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	w = call("GET", "/api/studio/account/session", "", cookie, nil)
+	var ses map[string]any
+	if e = json.Unmarshal(w.Body.Bytes(), &ses); e != nil || ses["Recovery"] != false || ses["Super"] == true {
+		t.Fatal(w.Code, ses, e)
+	}
+	// Identity retention: even the recovery administrator disables, never deletes/reuses this account.
+	if w = call("POST", "/api/studio/account/users", "fixture-recovery-1", "", map[string]any{"Action": "delete", "Username": "matt"}); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
+	var n int
+	if e = db.QueryRow("SELECT count(*) FROM studio_accounts WHERE username='matt'").Scan(&n); e != nil || n != 1 {
+		t.Fatal(n, e)
+	}
+}

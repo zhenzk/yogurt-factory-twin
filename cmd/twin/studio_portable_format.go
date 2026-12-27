@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	portableVersion        = 1
-	portableFormat         = "studio-portable-project"
-	portableMaxArchive     = 128 << 20
-	portableMaxAssetsBytes = 96 << 20
-	portableMaxAssets      = 128
-	portableMaxManifest    = 2 << 20
+	portableVersion         = 1
+	portableGeometryVersion = 2
+	portableFormat          = "studio-portable-project"
+	portableMaxArchive      = 128 << 20
+	portableMaxAssetsBytes  = 96 << 20
+	portableMaxAssets       = 128
+	portableMaxManifest     = 2 << 20
 )
 
 var portableAssetRef = regexp.MustCompile("^[a][0-9]{4}$")
@@ -42,11 +43,19 @@ type portableTile struct {
 	Devices                                  []portableTile
 	ModelScale, ModelY, Roughness, Metalness float64
 	CustomMaterial                           bool
+	// V2 carries editable positioning and the within-workshop design graph.
+	// Do not carry source object/device names as private IDs or any point metadata.
+	NativeModel   bool                 `json:",omitempty"`
+	CenterOffsetX float64              `json:",omitempty"`
+	CenterOffsetZ float64              `json:",omitempty"`
+	Connections   []portableConnection `json:",omitempty"`
 }
+type portableConnection struct{ From, To, Kind string }
 type portableFactory struct {
 	Name, Description, GroundColor, GroundTexture string
 	CellSize                                      float64
 	Workshops                                     []portableTile
+	Connections                                   []portableConnection `json:",omitempty"`
 }
 type portableVisitStop struct {
 	Key, Name, Purpose, Intro, Photo string
@@ -105,7 +114,11 @@ func portableWarnings() []string {
 		"导入为新工厂且不自动发布业务或访客页面；现场资料和实际数据仍需独立核验。"}
 }
 func portablePackageSummary(m portableManifest) portableSummary {
-	p := portableSummary{PackageVersion: portableVersion, Name: m.Factory.Name, Sample: m.Sample, AssetCount: len(m.Assets), VisitDraft: m.VisitDraft != nil, Warnings: portableWarnings()}
+	p := portableSummary{PackageVersion: m.PackageVersion, Name: m.Factory.Name, Sample: m.Sample, AssetCount: len(m.Assets), VisitDraft: m.VisitDraft != nil, Warnings: portableWarnings()}
+	if m.PackageVersion == portableGeometryVersion {
+		p.Warnings = append(p.Warnings, "版本2保留模型原始尺寸、中心偏移与示意连线；导入会重建对象编号并重新连接。旧版本 Studio 仅支持版本1，请升级后导入。点位及原历史标识不会随项目复制。")
+	}
+
 	for _, t := range m.Factory.Workshops {
 		if t.Kind == "equipment" {
 			p.DeviceCount++
@@ -166,13 +179,14 @@ func portableAssetBytesOK(a portableAsset, b []byte) error {
 // value from silently becoming a zero value in Go. No generic metadata bags.
 var portableKeys = func() map[string]bool {
 	keys := map[string]bool{}
-	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin") {
+	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ Connections From To") {
 		keys[k] = true
 	}
 	return keys
 }()
 
-func portableScanJSON(raw []byte) error {
+func portableScanJSON(raw []byte) error { return portableScanJSONVersioned(raw, true) }
+func portableScanJSONVersioned(raw []byte, geometry bool) error {
 	if len(raw) == 0 || len(raw) > portableMaxManifest || !utf8.Valid(raw) {
 		return errors.New("清单 UTF-8 或长度无效")
 	}
@@ -205,7 +219,7 @@ func portableScanJSON(raw []byte) error {
 			for d.More() {
 				k, e := d.Token()
 				key, ok := k.(string)
-				if e != nil || !ok || !portableKeys[key] || seen[key] {
+				if e != nil || !ok || !portableKeys[key] || seen[key] || !geometry && portableGeometryKey(key) {
 					return errors.New("清单含重复、未知或大小写错误的字段")
 				}
 				seen[key] = true
@@ -240,6 +254,47 @@ func portableScanJSON(raw []byte) error {
 	}
 	return nil
 }
+func portableGeometryKey(key string) bool {
+	switch key {
+	case "Connections", "From", "To", "NativeModel", "CenterOffsetX", "CenterOffsetZ":
+		return true
+	}
+	return false
+}
+func portableSupportsVersion(v int) bool { return v == portableVersion || v == portableGeometryVersion }
+func portableUsesGeometry(t portableTile) bool {
+	if t.NativeModel || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || len(t.Connections) > 0 {
+		return true
+	}
+	for _, child := range t.Devices {
+		if portableUsesGeometry(child) {
+			return true
+		}
+	}
+	return false
+}
+func portableTileVersion(t StudioTile) int {
+	if t.NativeModel || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || len(t.Connections) > 0 {
+		return portableGeometryVersion
+	}
+	for _, child := range t.Devices {
+		if portableTileVersion(child) == portableGeometryVersion {
+			return portableGeometryVersion
+		}
+	}
+	return portableVersion
+}
+func portableFactoryVersion(f StudioFactory) int {
+	if len(f.Connections) > 0 {
+		return portableGeometryVersion
+	}
+	for _, t := range f.Workshops {
+		if portableTileVersion(t) == portableGeometryVersion {
+			return portableGeometryVersion
+		}
+	}
+	return portableVersion
+}
 func portableDecodeManifest(raw []byte) (portableManifest, error) {
 	var m portableManifest
 	if e := portableScanJSON(raw); e != nil {
@@ -254,8 +309,13 @@ func portableDecodeManifest(raw []byte) (portableManifest, error) {
 	if e := d.Decode(&m); e != nil {
 		return m, errors.New("清单字段类型或结构不符合便携格式")
 	}
-	if m.Format != portableFormat || m.PackageVersion != portableVersion {
+	if m.Format != portableFormat || !portableSupportsVersion(m.PackageVersion) {
 		return m, errors.New("不支持的项目包格式/版本")
+	}
+	if m.PackageVersion == portableVersion {
+		if e := portableScanJSONVersioned(raw, false); e != nil {
+			return m, errors.New("版本1工程包不能包含版本2位置或连接字段")
+		}
 	}
 	if m.Assets == nil || m.Factory.Workshops == nil {
 		return m, errors.New("清单缺少资源或布局数组")
@@ -286,13 +346,25 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 		if t.Model != "" && assetIDs[t.Model] == "" || t.Texture != "" && assetIDs[t.Texture] == "" {
 			return StudioTile{}, errors.New("对象模型或贴图项目包引用无效")
 		}
-		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, Devices: []StudioTile{}, Points: []StudioPoint{}}
+		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Devices: []StudioTile{}, Points: []StudioPoint{}}
 		for _, d := range t.Devices {
 			child, e := tile(d)
 			if e != nil {
 				return StudioTile{}, e
 			}
 			o.Devices = append(o.Devices, child)
+		}
+		// Package edges must resolve within this exact child scope, not merely
+		// somewhere in the project-wide object map.
+		children := map[string]bool{}
+		for _, child := range t.Devices {
+			children[child.Key] = true
+		}
+		for _, edge := range t.Connections {
+			if !children[edge.From] || !children[edge.To] || objectIDs[edge.From] == "" || objectIDs[edge.To] == "" {
+				return StudioTile{}, errors.New("工程包连线端点不属于同一车间")
+			}
+			o.Connections = append(o.Connections, StudioConnection{From: objectIDs[edge.From], To: objectIDs[edge.To], Kind: edge.Kind})
 		}
 		return o, nil
 	}
@@ -302,6 +374,16 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 			return f, nil, e
 		}
 		f.Workshops = append(f.Workshops, o)
+	}
+	topIDs := map[string]bool{}
+	for _, ws := range m.Factory.Workshops {
+		topIDs[ws.Key] = true
+	}
+	for _, edge := range m.Factory.Connections {
+		if !topIDs[edge.From] || !topIDs[edge.To] || objectIDs[edge.From] == "" || objectIDs[edge.To] == "" {
+			return f, nil, errors.New("工程包厂区连线端点必须是顶层车间")
+		}
+		f.Connections = append(f.Connections, StudioConnection{From: objectIDs[edge.From], To: objectIDs[edge.To], Kind: edge.Kind})
 	}
 	if m.VisitDraft == nil {
 		return f, nil, nil
@@ -329,7 +411,7 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 // Strict manifest graph/asset reference validation. Every asset is actually
 // referenced; arbitrary extra entries cannot be smuggled into an archive.
 func portableValidateManifest(m portableManifest) error {
-	if m.Format != portableFormat || m.PackageVersion != portableVersion || m.Assets == nil || m.Factory.Workshops == nil || len(m.Assets) > portableMaxAssets {
+	if m.Format != portableFormat || !portableSupportsVersion(m.PackageVersion) || m.Assets == nil || m.Factory.Workshops == nil || len(m.Assets) > portableMaxAssets {
 		return errors.New("项目包清单格式或资源数量无效")
 	}
 	kinds := map[string]string{}
@@ -363,6 +445,16 @@ func portableValidateManifest(m portableManifest) error {
 	}
 	if !use(m.Factory.GroundTexture, "texture") {
 		return errors.New("地面贴图引用无效")
+	}
+	if m.PackageVersion == portableVersion {
+		if len(m.Factory.Connections) > 0 {
+			return errors.New("版本1不能包含厂区连接")
+		}
+		for _, t := range m.Factory.Workshops {
+			if portableUsesGeometry(t) {
+				return errors.New("版本1工程包不能包含版本2位置或连接字段")
+			}
+		}
 	}
 	var scan func(portableTile, bool) error
 	scan = func(t portableTile, top bool) error {

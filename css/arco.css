@@ -192,22 +192,9 @@ body>header a{color:#4E5969}body>header a:hover{color:#165DFF}
 .panel .sub{color:#86909C}
 .float-label{background:rgba(255,255,255,.96);color:#1D2129;border:1px solid #E5E6EB;border-radius:4px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
 .hint{background:rgba(255,255,255,.92);color:#4E5969;border:1px solid #E5E6EB;border-radius:4px}
-/* 傻瓜式首页：3个大入口，删说明堆叠 */
-.hero-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.hero-btn{display:grid;gap:4px;justify-items:start;text-align:left;padding:20px 18px;background:#fff;border:1px solid #E5E6EB;border-radius:4px;color:#1D2129;min-height:88px;cursor:pointer;text-decoration:none}
-.hero-btn strong{font-size:17px;font-weight:600}
-.hero-btn span{font-size:13px;color:#86909C}
-.hero-btn:hover{border-color:#94BFFF;background:#fff;color:#1D2129}
-.hero-btn.primary{background:#165DFF;border-color:#165DFF;color:#fff}
-.hero-btn.primary span{color:#BEDAFF}
-.hero-btn.primary:hover{background:#4080FF;color:#fff}
-.onboarding-start,.work-kpis,.project-workflow{display:none!important}
 .steps-bar{display:flex;gap:8px;margin:4px 0 12px}
 .steps-bar span{flex:1;text-align:center;padding:6px 4px;background:#F2F3F5;color:#86909C;border-radius:4px;font-size:13px}
 .steps-bar span.on{background:#E8F3FF;color:#165DFF;font-weight:600}
-@media (max-width:760px){.hero-actions{grid-template-columns:1fr}}
-.hero-btn{justify-content:flex-start}
-.portable-page-actions{display:none!important}
 
 /* 运行页去组态入口：顶部主按钮 + 设备详情直达 */
 #goConfig{display:inline-flex;align-items:center;padding:0 16px;text-decoration:none}
@@ -256,7 +243,74 @@ html:fullscreen body.panorama-shell,body.is-fullscreen.panorama-shell{height:100
 html:fullscreen .panorama-main,body.is-fullscreen .panorama-main{height:100%}
 html:fullscreen .screen-hint{display:none!important}
 
-.hero-group{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.hero-group{grid-column:span 2}@media(max-width:760px){.hero-group{grid-column:auto;grid-template-columns:1fr}}
 
 .side-link-btn{display:flex;gap:8px;align-items:center;padding:9px 12px;border-radius:4px;color:inherit;text-decoration:none}.side-link-btn:hover{background:#F2F3F5}
+
+/* Studio workbench: the four navigation destinations are independent views.
+   Scope to platform.html so the shared runtime/editor theme is unchanged. */
+.workbench-shell .example-factory-card{
+ display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:24px;padding:24px;
+ border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);align-items:center;
+}
+.workbench-shell .example-map{
+ display:grid;place-items:center;min-width:0;min-height:220px;padding:16px;background:var(--surface2);
+ border:1px solid var(--line);border-radius:var(--radius);
+}
+.workbench-shell .example-map svg{display:block;width:100%;height:auto;max-height:320px}
+.workbench-shell .example-map-placeholder{color:var(--muted);text-align:center;font-size:14px;line-height:20px}
+.workbench-shell .example-info{display:grid;gap:16px;min-width:0}
+.workbench-shell .example-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.workbench-shell .example-title h2{font-size:20px;line-height:28px;min-width:0;overflow-wrap:anywhere}
+.workbench-shell .example-info p,.workbench-shell .factory-create-choice p,.workbench-shell .settings-account p{
+ color:var(--muted);font-size:14px;line-height:20px;
+}
+.workbench-shell .example-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;margin:0}
+.workbench-shell .example-metrics>div{display:grid;gap:4px;padding:12px;background:var(--surface2);border:1px solid var(--line);border-radius:var(--radius)}
+.workbench-shell .example-metrics dt{font-size:12px;line-height:16px;color:var(--muted)}
+.workbench-shell .example-metrics dd{font-size:24px;line-height:32px;color:var(--text);font-weight:600;margin:0}
+.workbench-shell .example-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.workbench-shell .example-actions .button{min-height:36px;padding:8px 12px}
+.workbench-shell .example-empty{display:grid;justify-items:center;gap:12px;padding:32px;text-align:center}
+.workbench-shell .example-data-note{border:1px solid #FFE4BA;background:#FFF7E8;color:#7A4A00!important;padding:12px;border-radius:var(--radius)}
+.workbench-shell .factory-create-panel{display:grid;gap:12px;padding:16px;background:var(--surface)}
+.workbench-shell .factory-create-choice{
+ display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:16px;align-items:center;
+ border:1px solid var(--line);border-radius:var(--radius);padding:16px;background:var(--surface);
+}
+.workbench-shell .factory-create-choice>div{display:grid;gap:8px}
+.workbench-shell .factory-create-choice>div button{justify-self:start}
+.workbench-shell .workbench-feature-icon{width:40px;height:40px;display:grid;place-items:center;background:var(--accent-bg);color:var(--accent);border-radius:var(--radius)}
+.workbench-shell .factory-create-auth{display:grid;gap:12px;justify-items:start}
+.workbench-shell .settings-account,.workbench-shell .settings-mode{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.workbench-shell .settings-account>div:first-child,.workbench-shell .settings-mode>div:first-child{min-width:0;display:grid;gap:4px}
+.workbench-shell .settings-account-actions{display:flex;gap:8px;flex-wrap:wrap}
+.workbench-shell .settings-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.workbench-shell .settings-tools button{
+ display:grid;justify-items:start;align-content:center;gap:4px;min-height:84px;text-align:left;padding:16px;background:var(--surface);
+ border:1px solid var(--line);color:var(--text);white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:20px;
+}
+.workbench-shell .settings-tools button:hover{border-color:#94BFFF;background:var(--accent-bg)}
+.workbench-shell .settings-tools button span{font-size:12px;line-height:16px;color:var(--muted)}
+.workbench-shell .settings-back{display:flex;align-items:center}
+.workbench-shell .card-actions button,.workbench-shell .card-actions .button{min-width:0}
+.workbench-shell .top-actions{min-width:0;flex-wrap:wrap}
+.workbench-shell #accountAccess{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1050px){.workbench-shell .settings-tools{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .workbench-shell .workbench-top{height:auto;min-height:52px}
+ .workbench-shell .example-factory-card{grid-template-columns:minmax(0,1fr);padding:16px;gap:16px}
+ .workbench-shell .example-info{order:-1}
+ .workbench-shell .example-title{order:-3}
+ .workbench-shell .example-info>p:first-of-type{order:-2}
+ .workbench-shell .example-actions{order:-1}
+ .workbench-shell .example-map{min-height:140px;padding:8px}
+ .workbench-shell .example-metrics dd{font-size:20px;line-height:28px}
+ .workbench-shell .factory-create-choice{grid-template-columns:40px minmax(0,1fr);gap:12px;padding:12px}
+ .workbench-shell .factory-create-choice>button.primary{grid-column:1/-1;justify-content:center;width:100%}
+ .workbench-shell .example-actions .button{flex:1 1 auto;justify-content:center;text-align:center}
+ .workbench-shell .settings-tools{grid-template-columns:minmax(0,1fr)}
+ .workbench-shell .settings-account-actions{width:100%}
+ .workbench-shell .settings-account-actions>button{flex:1}
+ .workbench-shell .section-toolbar .toolbar-actions{width:100%;min-width:0}
+ .workbench-shell .section-toolbar .search-field{min-width:0;flex:1}
+}

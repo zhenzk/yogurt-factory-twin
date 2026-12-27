@@ -29,6 +29,9 @@ var studioIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 var studioColorPattern = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
 var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
 
+type StudioConnection struct {
+	From, To, Kind string
+}
 type StudioTile struct {
 	ID, Name, Kind                           string
 	X, Z, W, D, Rotation                     int
@@ -39,12 +42,17 @@ type StudioTile struct {
 	CustomMaterial                           bool
 	SimMode                                  string
 	SimCycleSec, SimSeed                     int
+	LegacyDeviceID                           string             `json:",omitempty"`
+	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
+	NativeModel                              bool               `json:",omitempty"`
+	Connections                              []StudioConnection `json:",omitempty"`
 }
 type StudioFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
 	Revision                                          int
 	CellSize                                          float64
 	Workshops                                         []StudioTile
+	Connections                                       []StudioConnection `json:",omitempty"`
 }
 type StudioAsset struct {
 	ID, Name, Kind string
@@ -89,6 +97,28 @@ func (s *Server) studioAssetKind(id string) string {
 }
 func (s *Server) validateStudio(f *StudioFactory) error {
 	return validateStudioAssets(f, s.studioAssetKind)
+}
+func validateStudioConnections(links []StudioConnection, tiles []StudioTile) error {
+	if len(links) > 1024 {
+		return errors.New("工艺示意连线数量超限")
+	}
+	ids := map[string]bool{}
+	for _, tile := range tiles {
+		ids[tile.ID] = true
+	}
+	seen := map[StudioConnection]bool{}
+	for _, link := range links {
+		if !ids[link.From] || !ids[link.To] || link.From == link.To || seen[link] {
+			return errors.New("工艺示意连线端点无效或重复")
+		}
+		switch link.Kind {
+		case "pipe", "conveyor", "agv", "utility":
+		default:
+			return errors.New("工艺示意连线类型无效")
+		}
+		seen[link] = true
+	}
+	return nil
 }
 func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) error {
 	if !studioName(f.Name, 80) || utf8.RuneCountInString(f.Description) > 1000 {
@@ -144,6 +174,12 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			if t.Rotation < 0 || t.Rotation > 359 {
 				return errors.New("旋转须为 0–359°")
 			}
+			if math.IsNaN(t.CenterOffsetX+t.CenterOffsetZ) || math.Abs(t.CenterOffsetX) > .5 || math.Abs(t.CenterOffsetZ) > .5 || (t.LegacyDeviceID != "" && !studioIDPattern.MatchString(t.LegacyDeviceID)) || (t.NativeModel && t.Kind != "equipment") {
+				return errors.New("原模型中心偏移或原设备编号无效")
+			}
+			if e := validateStudioConnections(t.Connections, t.Devices); e != nil {
+				return e
+			}
 			if t.ModelScale != 0 && (t.ModelScale < .1 || t.ModelScale > 2 || math.IsNaN(t.ModelScale) || math.IsInf(t.ModelScale, 0)) {
 				return errors.New("模型缩放须为 0.1–2 倍")
 			}
@@ -197,6 +233,9 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 		}
 		return nil
+	}
+	if e := validateStudioConnections(f.Connections, f.Workshops); e != nil {
+		return e
 	}
 	return check(f.Workshops, true)
 }
@@ -255,6 +294,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 	case p == "templates":
 		s.studioTemplateRoute(w, r)
 		return
+	case p == "example" && r.Method == http.MethodGet:
+		s.studioExample(w, r)
+		return
 	case p == "published" && r.Method == http.MethodGet:
 		s.studioPublishedList(w, r)
 		return
@@ -271,7 +313,7 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		s.studioReleaseRoute(w, r, p)
 		return
 	case p == "factories" && r.Method == http.MethodGet:
-		rows, e := s.db.Query("SELECT f.id,f.name,f.revision,f.updated_at,coalesce(h.active_version,0),coalesce(h.generation,0),coalesce(v.enabled,0),coalesce(v.release_version,0),coalesce(v.release_generation,0),coalesce(c.creator,'历史记录 · 创建人未知'),coalesce(c.created_at,'') FROM studio_factories f LEFT JOIN studio_creation c ON c.factory_id=f.id AND c.object_id='@factory' LEFT JOIN studio_release_heads h ON h.factory_id=f.id LEFT JOIN studio_visits v ON v.factory_id=f.id ORDER BY f.updated_at DESC LIMIT 200")
+		rows, e := s.db.Query("SELECT f.id,f.name,f.revision,f.updated_at,coalesce(h.active_version,0),coalesce(h.generation,0),coalesce(v.enabled,0),coalesce(v.release_version,0),coalesce(v.release_generation,0),coalesce(c.creator,'历史记录 · 创建人未知'),coalesce(c.created_at,'') FROM studio_factories f LEFT JOIN studio_creation c ON c.factory_id=f.id AND c.object_id='@factory' LEFT JOIN studio_release_heads h ON h.factory_id=f.id LEFT JOIN studio_visits v ON v.factory_id=f.id WHERE f.id NOT IN (?,?) ORDER BY f.updated_at DESC LIMIT 200", studioExampleID, oldDemoSeedFactory)
 		if e != nil {
 			errJSON(w, 500, "工厂列表读取失败")
 			return

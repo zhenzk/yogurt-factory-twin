@@ -140,6 +140,7 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		pkg.Data[ref] = b
 		return ref, nil
 	}
+	pkg.Manifest.PackageVersion = portableFactoryVersion(f)
 	pf := portableFactory{Name: f.Name, Description: f.Description, GroundColor: f.GroundColor, CellSize: f.CellSize, Workshops: []portableTile{}}
 	if pf.GroundTexture, e = assetRef(f.GroundTexture, "texture"); e != nil {
 		return pkg, summary, e
@@ -155,7 +156,7 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		if top && t.Kind != "equipment" {
 			kind = "workshop"
 		}
-		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, Devices: []portableTile{}}
+		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Devices: []portableTile{}}
 		if o.Model, e = assetRef(t.Model, "model"); e != nil {
 			return o, e
 		}
@@ -177,6 +178,18 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 			}
 			o.Devices = append(o.Devices, child)
 		}
+		// Children have already received fresh package-local IDs. Never serialize
+		// the original equipment IDs or allow references outside the current scope.
+		children := map[string]bool{}
+		for _, child := range t.Devices {
+			children[child.ID] = true
+		}
+		for _, edge := range t.Connections {
+			if !children[edge.From] || !children[edge.To] || objectRefs[edge.From] == "" || objectRefs[edge.To] == "" {
+				return o, errors.New("导出失败：连线端点不属于同一车间")
+			}
+			o.Connections = append(o.Connections, portableConnection{From: objectRefs[edge.From], To: objectRefs[edge.To], Kind: edge.Kind})
+		}
 		return o, nil
 	}
 	for _, t := range f.Workshops {
@@ -185,6 +198,16 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 			return pkg, summary, e
 		}
 		pf.Workshops = append(pf.Workshops, o)
+	}
+	topIDs := map[string]bool{}
+	for _, ws := range f.Workshops {
+		topIDs[ws.ID] = true
+	}
+	for _, edge := range f.Connections {
+		if !topIDs[edge.From] || !topIDs[edge.To] || objectRefs[edge.From] == "" || objectRefs[edge.To] == "" {
+			return pkg, summary, errors.New("导出失败：厂区连线端点不属于顶层车间")
+		}
+		pf.Connections = append(pf.Connections, portableConnection{From: objectRefs[edge.From], To: objectRefs[edge.To], Kind: edge.Kind})
 	}
 	pkg.Manifest.Factory = pf
 	if v.Config.Revision > 0 {
@@ -290,7 +313,7 @@ func (s *Server) portableRecovery(ctx context.Context, key string) (portableResu
 	if e != nil {
 		return out, e
 	}
-	sm := portableSummary{PackageVersion: portableVersion, Name: f.Name, Sample: strings.HasPrefix(fid, "sample-"), SHA256: digest, Revision: f.Revision, VisitRevision: v.Config.Revision, VisitDraft: v.Config.Revision > 0, VisitStopCount: len(v.Config.Stops), VisitRouteCount: len(v.Config.Route), Warnings: append(portableWarnings(), "这是已存在项目的恢复回执，统计为当前草稿；重复请求不会覆盖您后续的编辑。")}
+	sm := portableSummary{PackageVersion: portableFactoryVersion(f), Name: f.Name, Sample: strings.HasPrefix(fid, "sample-"), SHA256: digest, Revision: f.Revision, VisitRevision: v.Config.Revision, VisitDraft: v.Config.Revision > 0, VisitStopCount: len(v.Config.Stops), VisitRouteCount: len(v.Config.Route), Warnings: append(portableWarnings(), "这是已存在项目的恢复回执，统计为当前草稿；重复请求不会覆盖您后续的编辑。")}
 	ids := map[string]bool{}
 	add := func(id string) {
 		if id != "" {

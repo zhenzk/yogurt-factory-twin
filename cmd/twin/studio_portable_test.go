@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -388,5 +389,139 @@ func TestPortableMissingBuiltinBecomesDynamic(t *testing.T) {
 	original, e := os.ReadFile(filepath.Join("..", "..", "assets", "glb", "agv.glb"))
 	if e != nil || !bytes.Equal(model, original) {
 		t.Fatal("fallback dynamic asset lost source bytes")
+	}
+}
+
+func TestPortableV2GeometryAndScopedLinks(t *testing.T) {
+	source, target := onboardingFixture(t), onboardingFixture(t)
+	admin := "onboard-admin"
+	var created studioOnboardingResponse
+	onboardCall(t, source, "POST", "/api/studio/onboarding", admin, studioOnboardingRequest{Mode: "sample", Name: "Geometry transfer", CellSize: 10, RequestID: strings.Repeat("7", 32)}, 201, &created)
+	f := created.Factory
+	w := &f.Workshops[0]
+	w.CenterOffsetX = 0.25
+	w.CenterOffsetZ = -0.25
+	d := &w.Devices[0]
+	d.NativeModel = true
+	d.CenterOffsetX = -0.125
+	d.CenterOffsetZ = 0.125
+	d.Points = []StudioPoint{{ID: "private-point-v2", Name: "private-marker-v2", Source: "mqtt", Address: "private-topic-v2"}}
+	w.Connections = []StudioConnection{{From: w.Devices[0].ID, To: w.Devices[1].ID, Kind: "pipe"}}
+	f.Connections = []StudioConnection{{From: f.Workshops[0].ID, To: f.Workshops[1].ID, Kind: "utility"}}
+	onboardCall(t, source, "PUT", "/api/studio/factories/"+f.ID, admin, f, 200, &f)
+	pp := "/api/studio/portable/" + f.ID
+	var preview portableSummary
+	portableCall(t, source, "GET", pp+"/preview", admin, "", "", nil, 200, &preview)
+	if preview.PackageVersion != 2 || !preview.Sample {
+		t.Fatalf("not v2 sample %+v", preview)
+	}
+	raw := portableCall(t, source, "GET", pp+"/export?revision=2&visitRevision=1", admin, "", "", nil, 200, nil).Body.Bytes()
+	p, e := portableDecode(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m := p.Manifest
+	doc, _ := json.Marshal(m)
+	for _, private := range []string{f.ID, f.Workshops[0].ID, f.Workshops[0].Devices[0].ID, "private-point-v2", "private-marker-v2", "private-topic-v2", "LegacyDeviceID", "LegacyPointID", "LegacyBehavior", "Points"} {
+		if bytes.Contains(doc, []byte(private)) {
+			t.Fatalf("manifest leaks %s", private)
+		}
+	}
+	if len(m.Factory.Connections) != 1 || len(m.Factory.Workshops[0].Connections) != 1 {
+		t.Fatal("missing graph")
+	}
+	var result portableResult
+	portableCall(t, target, "POST", "/api/studio/portable/import", admin, strings.Repeat("8", 32), portableSHA(raw), raw, 201, &result)
+	var dest StudioFactory
+	onboardCall(t, target, "GET", "/api/studio/factories/"+result.FactoryID, admin, nil, 200, &dest)
+	nw := dest.Workshops[0]
+	nd := nw.Devices[0]
+	if !strings.HasPrefix(dest.ID, "sample-") || nw.ID == f.Workshops[0].ID || nd.ID == f.Workshops[0].Devices[0].ID ||
+		nw.CenterOffsetX != 0.25 || nw.CenterOffsetZ != -0.25 || !nd.NativeModel || nd.CenterOffsetX != -0.125 || nd.CenterOffsetZ != 0.125 || len(nd.Points) != 0 || nd.LegacyDeviceID != "" {
+		t.Fatalf("geometry/privacy/provenance invalid: %+v %+v", nw, nd)
+	}
+	if len(nw.Connections) != 1 || nw.Connections[0] != (StudioConnection{From: nd.ID, To: nw.Devices[1].ID, Kind: "pipe"}) ||
+		len(dest.Connections) != 1 || dest.Connections[0] != (StudioConnection{From: nw.ID, To: dest.Workshops[1].ID, Kind: "utility"}) {
+		t.Fatal("connections not scope-remapped")
+	}
+	bad := m
+	bad.PackageVersion = 1
+	if portableValidateManifest(bad) == nil {
+		t.Fatal("downgrade accepted")
+	}
+	wrong := m.Factory.Workshops[0].Connections[0].To
+	m.Factory.Workshops[0].Connections[0].To = m.Factory.Workshops[1].Devices[0].Key
+	if portableValidateManifest(m) == nil {
+		t.Fatal("cross-workshop connection accepted")
+	}
+	m.Factory.Workshops[0].Connections[0].To = wrong
+	m.Factory.Connections[0].To = m.Factory.Workshops[0].Devices[0].Key
+	if portableValidateManifest(m) == nil {
+		t.Fatal("factory edge to a nested device accepted")
+	}
+}
+
+func TestSceneCommandRemovesIncidentLinksOnly(t *testing.T) {
+	f := StudioFactory{Workshops: []StudioTile{
+		{ID: "work-a", Devices: []StudioTile{{ID: "dev-a"}, {ID: "dev-b"}, {ID: "dev-c"}}, Connections: []StudioConnection{{From: "dev-a", To: "dev-b", Kind: "pipe"}, {From: "dev-b", To: "dev-c", Kind: "pipe"}, {From: "dev-a", To: "dev-c", Kind: "utility"}}},
+		{ID: "work-b"}, {ID: "work-c"},
+	}, Connections: []StudioConnection{{From: "work-a", To: "work-b", Kind: "utility"}, {From: "work-a", To: "work-c", Kind: "utility"}}}
+	msg, e := applySceneCommand(&f, []byte("{\"op\":\"removeObject\",\"id\":\"dev-b\"}"))
+	if e != nil || !strings.Contains(msg, "2") || len(f.Workshops[0].Connections) != 1 || f.Workshops[0].Connections[0].To != "dev-c" || len(f.Connections) != 2 {
+		t.Fatalf("device removal %q %v %+v", msg, e, f)
+	}
+	msg, e = applySceneCommand(&f, []byte("{\"op\":\"removeObject\",\"id\":\"work-b\"}"))
+	if e != nil || len(f.Connections) != 1 || f.Connections[0].To != "work-c" || len(f.Workshops[0].Connections) != 1 {
+		t.Fatalf("workshop removal %q %v %+v", msg, e, f)
+	}
+}
+
+func TestPortableCanonicalExampleAsOrdinarySample(t *testing.T) {
+	source, target := onboardingFixture(t), onboardingFixture(t)
+	if err := source.seedStudioDemo(); err != nil {
+		t.Fatal(err)
+	}
+	admin := "onboard-admin"
+	pp := "/api/studio/portable/" + studioExampleID
+	var preview portableSummary
+	portableCall(t, source, "GET", pp+"/preview", admin, "", "", nil, 200, &preview)
+	if preview.PackageVersion != 2 || !preview.Sample || preview.WorkshopCount != 5 || preview.DeviceCount != 24 {
+		t.Fatal(preview)
+	}
+	raw := portableCall(t, source, "GET", fmt.Sprintf("%s/export?revision=%d&visitRevision=%d", pp, preview.Revision, preview.VisitRevision), admin, "", "", nil, 200, nil).Body.Bytes()
+	p, e := portableDecode(raw)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(p.Manifest.Factory.Connections) == 0 {
+		t.Fatal("missing example factory schematic connections")
+	}
+	doc, _ := json.Marshal(p.Manifest)
+	for _, private := range []string{"LegacyDeviceID", "LegacyPointID", "LegacyBehavior", "Points", "Address", "Source", "SimMode", "SimSeed", studioExampleID} {
+		if bytes.Contains(doc, []byte(private)) {
+			t.Fatalf("canonical package leaks %s", private)
+		}
+	}
+	var result portableResult
+	portableCall(t, target, "POST", "/api/studio/portable/import", admin, strings.Repeat("9", 32), portableSHA(raw), raw, 201, &result)
+	if result.FactoryID == studioExampleID || !strings.HasPrefix(result.FactoryID, "sample-") {
+		t.Fatalf("example overwritten/provenance lost: %s", result.FactoryID)
+	}
+	var dest StudioFactory
+	onboardCall(t, target, "GET", "/api/studio/factories/"+result.FactoryID, admin, nil, 200, &dest)
+	count := 0
+	for _, ws := range dest.Workshops {
+		for _, d := range ws.Devices {
+			count++
+			if len(d.Points) > 0 || d.LegacyDeviceID != "" || !d.NativeModel {
+				t.Fatal("unexpected original identifiers or missing geometry")
+			}
+		}
+	}
+	if count != 24 || len(dest.Workshops) != 5 || len(dest.Connections) != len(p.Manifest.Factory.Connections) {
+		t.Fatal("canonical geometry lost")
+	}
+	if onboardCount(t, target, "SELECT count(*) FROM studio_release_heads") != 0 {
+		t.Fatal("import unexpectedly published")
 	}
 }

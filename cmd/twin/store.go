@@ -36,6 +36,9 @@ func (s *Server) loadJSONFile(rel string, def any) any {
 	return v
 }
 func (s *Server) seedBindings() []map[string]any {
+	if isRender() {
+		return nil
+	} // Public Studio uses only its sanitized embedded example.
 	m, _ := s.loadJSONFile("config/bindings.json", map[string]any{}).(map[string]any)
 	rows, _ := m["bindings"].([]any)
 	out := []map[string]any{}
@@ -212,7 +215,10 @@ func (s *Server) initDB() error {
 	// datasource 种子 / 旧种子升级（与 Python 版一致）
 	var dsCount int
 	_ = tx.QueryRow("SELECT COUNT(*) FROM kv WHERE key='datasource'").Scan(&dsCount)
-	seedDS, _ := s.loadJSONFile("config/datasource.json", map[string]any{"mode": "mock"}).(map[string]any)
+	seedDS := map[string]any{"mode": "mock"}
+	if !isRender() {
+		seedDS, _ = s.loadJSONFile("config/datasource.json", seedDS).(map[string]any)
+	}
 	if dsCount == 0 {
 		cfg := seedDS
 		url := mqttURL(cfg)

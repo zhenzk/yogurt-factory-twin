@@ -56,8 +56,15 @@ func studioSimValueSeed(point StudioPoint, now time.Time, seed int) float64 {
 	seconds := float64(now.UnixMilli()) / 1000
 	phase := math.Mod(seconds, period) / period * 2 * math.Pi
 	hash := uint32(seed)
-	for _, c := range point.ID {
+	id := point.ID
+	if point.LegacyPointID != "" {
+		id = point.LegacyPointID
+	}
+	for _, c := range id {
 		hash = hash*31 + uint32(c)
+	}
+	if point.LegacyBehavior == "alarm" || point.LegacyBehavior == "status" {
+		return point.Base
 	}
 	amp := math.Min(point.Max-point.Base, point.Base-point.Min) * .8
 	return math.Max(point.Min, math.Min(point.Max, math.Round((point.Base+amp*math.Sin(phase+float64(hash%360)*math.Pi/180))*100)/100))
@@ -96,7 +103,7 @@ func simulateStudioTile(tile StudioTile, now time.Time) StudioSample {
 		}
 		r.Value = &v
 		r.At = sampleTime.Format(time.RFC3339)
-		r.Alarm = mode == "alarm" || (p.AlarmEnabled && (v <= p.AlarmLow || v >= p.AlarmHigh))
+		r.Alarm = mode == "alarm" || (p.AlarmEnabled && p.LegacyBehavior != "alarm" && (v <= p.AlarmLow || v >= p.AlarmHigh))
 		if mode == "stale" {
 			r.Alarm = false
 		}

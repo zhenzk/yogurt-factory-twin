@@ -7,12 +7,19 @@ import (
 	"strings"
 )
 
-const readonlyHint = "公网只读模式：服务端未设置 TWIN_ADMIN_TOKEN，配置写操作已被拒绝。请在 Render 控制台该服务的 Environment 中添加环境变量 TWIN_ADMIN_TOKEN（自设口令）并重启/重新部署，然后在后台页顶部填入同一口令再保存。"
+const readonlyHint = "公开演示仅供查看；配置及发布操作请使用独立本地或经授权的厂内实例。"
 const adminHint = "需要配置口令：请在后台页顶部填入服务端环境变量 TWIN_ADMIN_TOKEN 对应的口令后重试。"
 const viewHint = "需要查看口令：服务端已设置 TWIN_VIEW_TOKEN，请带 X-Twin-Token 请求头（view 或 admin 口令）。"
 
-func adminToken() string { return strings.TrimSpace(os.Getenv("TWIN_ADMIN_TOKEN")) }
-func viewToken() string  { return strings.TrimSpace(os.Getenv("TWIN_VIEW_TOKEN")) }
+// Render is the public teaching display, not a maintenance instance.
+// Ignore old shared demo tokens, including values formerly in Git.
+func adminToken() string {
+	if isRender() {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv("TWIN_ADMIN_TOKEN"))
+}
+func viewToken() string { return strings.TrimSpace(os.Getenv("TWIN_VIEW_TOKEN")) }
 func isRender() bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("RENDER")))
 	return v != "" && v != "0" && v != "false" && v != "no" && v != "off"

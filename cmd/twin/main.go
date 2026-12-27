@@ -26,7 +26,7 @@ import (
 
 const (
 	Version       = "1.5.0" // legacy sample API version, preserved for compatibility
-	StudioVersion = "1.4.0"
+	StudioVersion = "1.5.0"
 	SeedVersion   = "3"
 )
 
@@ -55,7 +55,10 @@ func main() {
 	flag.Parse()
 
 	root := resolveRoot(*rootFlag)
-	if *dbPath == "" {
+	if isRender() {
+		// The public example never opens a pre-existing deployment database.
+		*dbPath = filepath.Join(root, "data", "studio-public-example-v15.db")
+	} else if *dbPath == "" {
 		*dbPath = filepath.Join(root, "data", "twin.db")
 	}
 	// Preflight an existing database through a read-only connection before WAL or legacy seeding.
@@ -116,7 +119,7 @@ func main() {
 		log.Fatal("init db: ", err)
 	}
 	if err := s.seedStudioDemo(); err != nil {
-		log.Fatal("seed demo: ", err)
+		log.Printf("optional teaching example unavailable; existing factory service continues: %v", err)
 	}
 	s.ai = newStudioAI(root)
 	mux := http.NewServeMux()

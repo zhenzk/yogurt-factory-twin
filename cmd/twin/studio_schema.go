@@ -9,7 +9,7 @@ import (
 
 // Studio's schema version is independent of the legacy twin database schema.
 // Version 1 adopts the unversioned Studio 0.6 tables without rewriting any data.
-const studioSchemaVersion = 5
+const studioSchemaVersion = 6
 
 type studioSchemaColumn struct {
 	name, kind  string
@@ -326,6 +326,15 @@ func studioMigrate(db *sql.DB) error {
 			return e
 		}
 		version = 5
+	}
+	// V6 extends the immutable JSON document with validated connection and
+	// native-layout metadata. No user document is rewritten. Older binaries
+	// must refuse the newer schema rather than discard fields on a subsequent save.
+	if version == 5 {
+		if _, e = tx.Exec("UPDATE studio_schema SET version=6 WHERE id=1 AND version=5"); e != nil {
+			return e
+		}
+		version = 6
 	}
 	if version != studioSchemaVersion {
 		return fmt.Errorf("unsupported Studio schema version %d", version)

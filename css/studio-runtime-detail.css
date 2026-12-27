@@ -1,0 +1,34 @@
+/* Unified runtime detail: keep navigation reachable over the full-screen scene. */
+.panorama-shell .panorama-top,.panorama-shell.screen-mode .panorama-top{display:flex!important;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.panorama-shell .runtime-brand,.panorama-shell .runtime-actions{pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.panorama-shell .panorama-top #runtimeFind,.panorama-shell .panorama-top #dataBadge,.panorama-shell .panorama-top #copyLink,.panorama-shell .panorama-top #token{display:inline-flex!important}
+.panorama-shell .panorama-top #goConfig{display:inline-flex!important}
+.panorama-shell .panorama-top #backFactory[hidden],.panorama-shell .panorama-top #backWorkshop[hidden]{display:none!important}
+.panorama-shell .panorama-top #dataBadge{background:#fff;color:#344459;white-space:nowrap;border:1px solid #dbe1e9;padding:5px 8px}
+.panorama-shell[data-studio-mode=demo] .panorama-top #dataBadge{color:#9b5c08;background:#fff2db}
+.panorama-shell .panorama-scene-head{display:flex!important;position:absolute;left:16px;top:calc(var(--runtime-nav-bottom,102px) + 8px);z-index:3;max-width:calc(100% - 32px);pointer-events:none;align-items:flex-start;gap:8px;padding:0;background:transparent;border:none}
+.panorama-shell .panorama-scene-head>div:first-child{display:none}
+.panorama-shell .panorama-scene-head .tool-group{display:flex;flex-wrap:wrap;gap:4px;pointer-events:auto;padding:5px;background:#ffffffed;border-radius:8px;box-shadow:0 2px 12px #172e4b20}
+.panorama-shell .panorama-scene-head .tool-group button{color:#344459}
+.panorama-shell .panorama-drawer{bottom:16px!important;max-height:min(68dvh,680px);width:min(390px,calc(100vw - 32px));overflow:auto;z-index:5}
+.panorama-shell .panorama-drawer .drawer-tabs{display:flex!important;gap:6px}
+.panorama-shell .panorama-drawer #devicePanel,.panorama-shell .panorama-drawer #alarmPanel{display:block!important}
+.panorama-shell .panorama-drawer #devicePanel[hidden],.panorama-shell .panorama-drawer #alarmPanel[hidden],.panorama-shell .panorama-drawer [hidden]{display:none!important}
+.panorama-shell[data-drawer=detail] .panorama-drawer #devicePanel,.panorama-shell[data-drawer=detail] .panorama-drawer #alarmPanel{display:none!important}
+.panorama-shell[data-drawer=directory] #liveDetail:not([hidden]),.panorama-shell[data-drawer=alarms] #liveDetail:not([hidden]){display:none!important}
+.panorama-shell .panorama-drawer .device-identity,.panorama-shell .panorama-drawer #runtimeSampleDetail:not([hidden]){display:flex!important;flex-direction:column;gap:5px}
+.panorama-shell .panorama-drawer #openDeviceDetail,.panorama-shell .panorama-drawer #configDevice{margin:6px 0}
+.panorama-shell #partList{display:flex;flex-wrap:wrap;gap:4px;max-height:162px;overflow:auto;margin:8px 0}
+.panorama-shell #partList button{font-size:11px;overflow-wrap:anywhere;max-width:100%;white-space:normal;color:#33495c}
+.panorama-shell #partList button.selected{background:#e0f4f1;border-color:#167d72;color:#05645d}
+.panorama-shell #detailControls{border-top:1px solid #dce3e9;border-bottom:1px solid #dce3e9;padding:10px 0;margin:8px 0}
+.panorama-shell #detailControls label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.panorama-shell #detailControls input{min-width:120px;flex:1}
+.panorama-shell #runtimeWatermark{white-space:normal;max-width:calc(100vw - 28px)}
+.panorama-shell .screen-hint{display:none}
+.connection-editor{margin-top:12px;padding:8px;border-top:1px solid #ccd7e1}
+.connection-editor summary{cursor:pointer;font-weight:600}
+.connection-editor label{display:grid;gap:3px;margin:8px 0}
+.connection-editor select{width:100%}
+@media (max-width:780px){.panorama-shell .panorama-top{padding:8px!important;gap:4px}.panorama-shell .runtime-brand,.panorama-shell .runtime-actions{gap:4px}.panorama-shell .panorama-heading h1{max-width:60vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.panorama-shell .panorama-top button,.panorama-shell .panorama-top a.button{font-size:11px;padding:6px 8px;min-height:30px}.panorama-shell .panorama-scene-head{top:calc(var(--runtime-nav-bottom,184px) + 8px);left:8px;max-width:calc(100vw - 16px)}.panorama-shell .panorama-drawer{max-height:46dvh!important;right:8px!important;bottom:8px!important;width:calc(100vw - 16px)!important}.panorama-shell .panorama-top #copyLink,.panorama-shell .panorama-top #token{display:none!important}}
+
