@@ -151,8 +151,8 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 		}
 		return v == k
 	}
-	var check func([]StudioTile, bool) error
-	check = func(tiles []StudioTile, ws bool) error {
+	var check func([]StudioTile, bool, int, int) error
+	check = func(tiles []StudioTile, ws bool, parentW, parentD int) error {
 		if !ws && len(tiles) > 250 {
 			return errors.New("每车间最多 250 台设备")
 		}
@@ -170,6 +170,9 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 			if t.X < -100000 || t.X > 100000 || t.Z < -100000 || t.Z > 100000 || t.W < 1 || t.W > 64 || t.D < 1 || t.D > 64 {
 				return errors.New("对象坐标或占地越界")
+			}
+			if !ws && parentW > 0 && (t.X < 0 || t.Z < 0 || t.X+t.W > parentW || t.Z+t.D > parentD) {
+				return fmt.Errorf("设备 %s 超出车间范围，请拖回车间内", t.Name)
 			}
 			if t.Rotation < 0 || t.Rotation > 359 {
 				return errors.New("旋转须为 0–359°")
@@ -225,7 +228,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 				return errors.New("设备网格不能嵌套车间")
 			}
 			if ws && t.Kind != "equipment" {
-				if e := check(t.Devices, false); e != nil {
+				if e := check(t.Devices, false, int(float64(t.W)*f.CellSize), int(float64(t.D)*f.CellSize)); e != nil {
 					return e
 				}
 			} else if len(t.Devices) > 0 {
@@ -237,7 +240,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 	if e := validateStudioConnections(f.Connections, f.Workshops); e != nil {
 		return e
 	}
-	return check(f.Workshops, true)
+	return check(f.Workshops, true, 0, 0)
 }
 func studioWriteAccess(r *http.Request) *authErr {
 	_, e := checkWrite(r)

@@ -146,3 +146,59 @@ func TestStudioExampleSeedBudget(t *testing.T) {
 		t.Fatal(n, e)
 	}
 }
+
+func TestStudioExampleLayoutMigrationAndBounds(t *testing.T) {
+	s := onboardingFixture(t)
+	if err := s.seedStudioDemo(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a previously seeded example with centred (negative) device
+	// coordinates and undersized workshop blocks.
+	var raw string
+	if e := s.db.QueryRow("SELECT document FROM studio_factories WHERE id=?", studioExampleID).Scan(&raw); e != nil {
+		t.Fatal(e)
+	}
+	var f StudioFactory
+	if e := json.Unmarshal([]byte(raw), &f); e != nil {
+		t.Fatal(e)
+	}
+	for i := range f.Workshops {
+		f.Workshops[i].W = 11
+		for j := range f.Workshops[i].Devices {
+			f.Workshops[i].Devices[j].X -= 14
+			f.Workshops[i].Devices[j].Z -= 6
+		}
+	}
+	if s.validateStudio(&f) == nil {
+		t.Fatal("out-of-workshop devices must fail validation")
+	}
+	data, _ := json.Marshal(f)
+	if _, e := s.db.Exec("UPDATE studio_factories SET document=? WHERE id=?", string(data), studioExampleID); e != nil {
+		t.Fatal(e)
+	}
+	if _, e := s.db.Exec("UPDATE studio_releases SET document=? WHERE factory_id=?", string(data), studioExampleID); e != nil {
+		t.Fatal(e)
+	}
+	if err := s.seedStudioDemo(); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _, e := studioGetActive(s.db, studioExampleID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	devices := 0
+	for _, ws := range got.Workshops {
+		for _, d := range ws.Devices {
+			devices++
+			if d.X < 0 || d.Z < 0 || d.X+d.W > ws.W || d.Z+d.D > ws.D {
+				t.Fatalf("device %s still outside %s: %d,%d %dx%d in %dx%d", d.Name, ws.Name, d.X, d.Z, d.W, d.D, ws.W, ws.D)
+			}
+		}
+	}
+	if devices != 24 {
+		t.Fatalf("devices=%d", devices)
+	}
+	if err := s.validateStudio(&got); err != nil {
+		t.Fatal(err)
+	}
+}

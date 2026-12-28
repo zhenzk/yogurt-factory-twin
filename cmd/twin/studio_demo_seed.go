@@ -23,7 +23,7 @@ func (s *Server) seedStudioDemo() error {
 	var exists int
 	e := s.db.QueryRow("SELECT 1 FROM studio_factories WHERE id=?", studioExampleID).Scan(&exists)
 	if e == nil {
-		return nil
+		return s.migrateStudioExampleLayout()
 	}
 	if !errors.Is(e, sql.ErrNoRows) {
 		return e
@@ -135,4 +135,88 @@ func (s *Server) studioExample(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, 200, map[string]any{"ID": f.ID, "FactoryID": f.ID, "Name": f.Name, "WorkshopCount": len(f.Workshops), "DeviceCount": devices, "PointCount": bindings, "BindingCount": bindings, "UniquePointCount": len(unique), "ActiveVersion": version, "PublishedVersion": version, "Revision": f.Revision, "Sample": true})
+}
+
+// migrateStudioExampleLayout aligns a previously seeded example with the
+// embedded layout: device coordinates are workshop-local (0-based), so any
+// device outside its workshop is moved to the embedded position. Other
+// edits (names, points, added devices clamped inside) are preserved.
+func (s *Server) migrateStudioExampleLayout() error {
+	var raw string
+	if e := s.db.QueryRow("SELECT document FROM studio_factories WHERE id=?", studioExampleID).Scan(&raw); e != nil {
+		return e
+	}
+	var f, embedded StudioFactory
+	if e := json.Unmarshal([]byte(raw), &f); e != nil {
+		return e
+	}
+	if e := json.Unmarshal(studioExampleJSON, &embedded); e != nil {
+		return e
+	}
+	type geom struct{ x, z, w, d int }
+	wsGeom := map[string]geom{}
+	devPos := map[string][2]int{}
+	for _, ws := range embedded.Workshops {
+		wsGeom[ws.ID] = geom{ws.X, ws.Z, ws.W, ws.D}
+		for _, d := range ws.Devices {
+			devPos[ws.ID+"/"+d.ID] = [2]int{d.X, d.Z}
+		}
+	}
+	changed := false
+	for i := range f.Workshops {
+		ws := &f.Workshops[i]
+		restoreAll := false
+		if g, ok := wsGeom[ws.ID]; ok && (ws.X != g.x || ws.Z != g.z || ws.W != g.w || ws.D != g.d) {
+			// Only resize when a device would otherwise fall outside.
+			outside := false
+			for _, d := range ws.Devices {
+				if d.X < 0 || d.Z < 0 || d.X+d.W > ws.W || d.Z+d.D > ws.D {
+					outside = true
+				}
+			}
+			if outside {
+				ws.X, ws.Z, ws.W, ws.D = g.x, g.z, g.w, g.d
+				changed = true
+				restoreAll = true
+			}
+		}
+		for j := range ws.Devices {
+			d := &ws.Devices[j]
+			if restoreAll || d.X < 0 || d.Z < 0 || d.X+d.W > ws.W || d.Z+d.D > ws.D {
+				if pos, ok := devPos[ws.ID+"/"+d.ID]; ok {
+					if d.X != pos[0] || d.Z != pos[1] {
+						d.X, d.Z = pos[0], pos[1]
+						changed = true
+					}
+				} else if d.X < 0 || d.Z < 0 || d.X+d.W > ws.W || d.Z+d.D > ws.D {
+					d.X = min(max(d.X, 0), max(ws.W-d.W, 0))
+					d.Z = min(max(d.Z, 0), max(ws.D-d.D, 0))
+				}
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	if e := s.validateStudio(&f); e != nil {
+		return e
+	}
+	out, e := json.Marshal(f)
+	if e != nil {
+		return e
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	tx, e := s.db.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("UPDATE studio_factories SET document=?,updated_at=? WHERE id=?", string(out), now, studioExampleID); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("UPDATE studio_releases SET document=? WHERE factory_id=? AND version=(SELECT active_version FROM studio_release_heads WHERE factory_id=?)", string(out), studioExampleID, studioExampleID); e != nil {
+		return e
+	}
+	return tx.Commit()
 }

@@ -238,6 +238,7 @@ body.panorama-shell{height:100dvh;display:block;overflow:hidden;background:#1116
 
 /* 分享大屏模式 ?screen=1：隐藏全部UI，只留3D，点任意处真全屏 */
 body.screen-mode .panorama-top,body.screen-mode .panorama-footer,body.screen-mode .map-hint{display:none!important}
+body.panorama-shell.preview-mode .panorama-top,body.panorama-shell.preview-mode .panorama-footer,body.panorama-shell.preview-mode .map-hint,body.panorama-shell.preview-mode .panorama-drawer,body.panorama-shell.preview-mode .panorama-scene-head{display:none!important}
 .screen-hint{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);z-index:60;background:#165DFF;color:#fff;border:0;border-radius:6px;padding:14px 28px;font-size:17px;font-weight:600;box-shadow:0 8px 28px rgba(0,0,0,.45);cursor:pointer}
 html:fullscreen body.panorama-shell,body.is-fullscreen.panorama-shell{height:100%}
 html:fullscreen .panorama-main,body.is-fullscreen .panorama-main{height:100%}
@@ -257,6 +258,10 @@ html:fullscreen .screen-hint{display:none!important}
  border:1px solid var(--line);border-radius:var(--radius);
 }
 .workbench-shell .example-map svg{display:block;width:100%;height:auto;max-height:320px}
+.workbench-shell .example-map:has(.example-screen){padding:0;overflow:hidden;background:#1c303b}
+.workbench-shell .example-screen{position:relative;display:block;width:100%;aspect-ratio:16/9;min-height:220px}
+.workbench-shell .example-screen-frame{position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:#1c303b}
+.workbench-shell .example-screen-tag{position:absolute;left:10px;bottom:10px;padding:4px 10px;border-radius:4px;background:rgba(10,24,30,.78);color:#fff;font-size:12px;line-height:18px}
 .workbench-shell .example-map-placeholder{color:var(--muted);text-align:center;font-size:14px;line-height:20px}
 .workbench-shell .example-info{display:grid;gap:16px;min-width:0}
 .workbench-shell .example-title{display:flex;align-items:center;flex-wrap:wrap;gap:8px}

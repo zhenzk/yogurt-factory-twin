@@ -65,7 +65,7 @@ async function loadExample(){
    let d;try{d=await request('/api/studio/example')}catch(e){if(!isAdmin||e.status!==404)throw e;d=await request('/api/studio/example?draft=1')}if(epoch!==exampleEpoch)return;
    if(d.FactoryID!==exampleID||d.Sample!==true)throw new Error('示例工厂尚未配置完成，请联系维护人员。');
    const v=Number(d.PublishedVersion)||0,card=make('article',null,'example-factory-card'),map=make('div',null,'example-map'),info=make('div',null,'example-info');
-   map.append(make('div',v?'正在读取已发布厂区布局…':'示例尚未发布','example-map-placeholder'));
+   map.append(make('div',v?'正在打开大屏预览…':'示例尚未发布','example-map-placeholder'));
    const title=make('div',null,'example-title');title.append(make('h2',d.Name||'酸奶教学工厂'),badge('教学示意 · 非实际工厂','draft'),badge(v?'已发布 V'+v:'尚未发布',v?'runtime':'neutral'));info.append(title);
    info.append(make('p','查看完整厂区、车间、设备及数据点位，体验与新建工厂相同的三维运行和组态流程。','muted'));
    const metrics=make('dl',null,'example-metrics');for(const [label,n] of [['车间 / 区域',d.WorkshopCount],['设备',d.DeviceCount],['点位绑定',d.BindingCount],['唯一点位',d.UniquePointCount]]){const row=make('div');row.append(make('dt',label),make('dd',metricValue(n)));metrics.append(row)}info.append(metrics);
@@ -74,7 +74,7 @@ async function loadExample(){
    if(v){const a=link('查看示例工厂',runtimeURL(d.FactoryID),'button primary');a.id='exampleOpen';actions.append(a)}else {const disabled=make('button','示例尚未发布');disabled.disabled=true;actions.append(disabled)}
    if(isAdmin){const a=link('组态编辑示例',editorURL(d.FactoryID),'button');a.id='exampleEdit';actions.append(a)}
    info.append(actions);card.append(map,info);host.replaceChildren(card);
-   if(v){try{const snap=await request('/api/studio/runtime/'+encodeURIComponent(d.FactoryID));if(epoch===exampleEpoch&&snap.Factory)map.replaceChildren(miniMap(snap.Factory))}catch(e){if(epoch===exampleEpoch)map.replaceChildren(make('div','已发布布局暂不可读，请核对查看权限后重试。','example-map-placeholder'))}}
+   if(v&&epoch===exampleEpoch){const a=link('',runtimeURL(d.FactoryID)+'?screen=1','example-screen');a.title='打开示例工厂大屏';const fr=make('iframe',null,'example-screen-frame');fr.src=runtimeURL(d.FactoryID)+'?preview=1';fr.loading='lazy';fr.tabIndex=-1;fr.setAttribute('aria-hidden','true');a.append(fr,make('span','实时大屏 · 点击进入','example-screen-tag'));map.replaceChildren(a)}
  }catch(e){if(epoch!==exampleEpoch)return;const empty=make('div',null,'empty-state example-empty');empty.append(make('strong',e.status===403?'需要查看权限':'示例工厂暂不可访问'),make('p',e.status===403?'请使用维护账号或访问口令登录。':e.message||'请刷新后重试。','muted'));if(e.status===403){const b=make('button','登录 / 账号管理','primary');b.type='button';b.onclick=openAccount;empty.append(b)}host.replaceChildren(empty)}
  finally{if(epoch===exampleEpoch)refresh.disabled=false}
 }
