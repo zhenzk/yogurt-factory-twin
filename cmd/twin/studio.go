@@ -58,12 +58,24 @@ type StudioTile struct {
 	DataTag                                  *StudioDataTag     `json:",omitempty"`
 	Connections                              []StudioConnection `json:",omitempty"`
 }
+// StudioBaseMap is a reference image (plan/aerial photo) under the 2D
+// factory layout for tracing. X/Z/W/D are in grid cells. Locked prevents
+// accidental moves while tracing; ShowOnScreen also renders it as a ground
+// overlay on the published big screen.
+type StudioBaseMap struct {
+	Asset        string
+	X, Z, W, D   float64
+	Opacity      float64
+	Locked       bool
+	ShowOnScreen bool
+}
 type StudioFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
 	Revision                                          int
 	CellSize                                          float64
 	Workshops                                         []StudioTile
 	Connections                                       []StudioConnection `json:",omitempty"`
+	BaseMap                                           *StudioBaseMap     `json:",omitempty"`
 }
 type StudioAsset struct {
 	ID, Name, Kind string
@@ -179,6 +191,22 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 	}
 	if f.GroundTexture != "" && kindLookup(f.GroundTexture) != "texture" {
 		return errors.New("地面贴图不存在")
+	}
+	if bm := f.BaseMap; bm != nil {
+		if kindLookup(bm.Asset) != "texture" {
+			return errors.New("底图不存在，请重新上传")
+		}
+		for _, v := range []float64{bm.X, bm.Z, bm.W, bm.D, bm.Opacity} {
+			if math.IsNaN(v) || math.IsInf(v, 0) {
+				return errors.New("底图位置或尺寸无效")
+			}
+		}
+		if bm.W < 1 || bm.W > 400 || bm.D < 1 || bm.D > 400 || bm.X < -1000 || bm.X > 1000 || bm.Z < -1000 || bm.Z > 1000 {
+			return errors.New("底图位置或尺寸超出范围")
+		}
+		if bm.Opacity < 0.05 || bm.Opacity > 1 {
+			return errors.New("底图透明度须在 5%–100% 之间")
+		}
 	}
 	if len(f.Workshops) > 120 {
 		return errors.New("单厂最多 120 个车间/区域")

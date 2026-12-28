@@ -293,6 +293,9 @@ func studioUsedAssets(f StudioFactory) map[string]bool {
 		}
 	}
 	add(f.GroundTexture)
+	if f.BaseMap != nil {
+		add(f.BaseMap.Asset)
+	}
 	for _, t := range f.Workshops {
 		add(t.Model)
 		add(t.Texture)
