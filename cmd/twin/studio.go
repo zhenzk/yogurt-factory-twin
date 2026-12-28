@@ -585,8 +585,10 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 			a, _ := s.studioBuiltinMeta("builtin:" + n)
 			assets = append(assets, a)
 		}
-		if a, ok := s.studioBuiltinMeta(studioConcreteTexture); ok {
-			assets = append(assets, a)
+		for _, t := range studioBuiltinTextures {
+			if a, ok := s.studioBuiltinMeta("builtin:" + t.Stem); ok {
+				assets = append(assets, a)
+			}
 		}
 		rows, e := s.db.Query("SELECT id,name,kind,size FROM studio_assets ORDER BY created_at DESC")
 		if e != nil {
@@ -739,6 +741,36 @@ func (s *Server) studioUpload(w http.ResponseWriter, r *http.Request) {
 }
 func studioBuiltinName(stem string) string {
 	switch stem {
+	case "agv":
+		return "AGV 自动搬运车"
+	case "aircompressor":
+		return "空气压缩机"
+	case "boiler":
+		return "锅炉"
+	case "car":
+		return "厂区车辆"
+	case "chiller":
+		return "冷水机组"
+	case "cip":
+		return "CIP 清洗站"
+	case "coldstore":
+		return "冷库"
+	case "conveyor":
+		return "带式输送机"
+	case "fermenter":
+		return "不锈钢发酵罐"
+	case "filler":
+		return "自动灌装机"
+	case "homogenizer":
+		return "均质机"
+	case "palletizer":
+		return "机器人码垛站"
+	case "pasteurizer":
+		return "板式巴氏杀菌机"
+	case "silo":
+		return "原料奶仓"
+	case "truck":
+		return "物流货车"
 	case "factorybuilding":
 		return "通用生产厂房"
 	case "energybuilding":

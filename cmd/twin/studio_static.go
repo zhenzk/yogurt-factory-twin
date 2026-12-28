@@ -18,7 +18,8 @@ import (
 var studioStaticFiles = map[string]bool{
 	"/platform.html": true, "/factory.html": true, "/studio-workshop.html": true,
 	"/studio-runtime-page.html": true, "/studio-visit-page.html": true,
-	"/css/studio.css": true, "/css/studio-runtime-detail.css": true, "/css/arco.css": true, "/css/studio-accounts.css": true, "/css/studio-ops13.css": true, "/css/studio-scene-ai.css": true, "/css/studio-portable.css": true, "/assets/textures/concrete048-color.jpg": true, "/css/studio-onboarding.css": true, "/css/studio-visit.css": true, "/css/studio-visit-admin.css": true,
+	"/css/studio.css": true, "/css/studio-runtime-detail.css": true, "/css/arco.css": true, "/css/studio-accounts.css": true, "/css/studio-ops13.css": true, "/css/studio-scene-ai.css": true, "/css/studio-portable.css": true, "/assets/textures/concrete048-color.jpg": true,
+	"/assets/textures/epoxy-gray.jpg": true, "/assets/textures/epoxy-green.jpg": true, "/assets/textures/asphalt-industrial.jpg": true, "/assets/textures/concrete-fine.jpg": true, "/assets/textures/diamond-steel.jpg": true, "/assets/textures/brushed-steel.jpg": true, "/assets/textures/ribbed-metal.jpg": true, "/assets/textures/industrial-brick.jpg": true, "/css/studio-onboarding.css": true, "/css/studio-visit.css": true, "/css/studio-visit-admin.css": true,
 	"/js/studio-ai.js": true, "/js/studio-accounts.js": true, "/js/studio-release-archive.js": true, "/js/studio-scene-ai.js": true, "/js/studio-portable.js": true, "/js/studio-onboarding.js": true, "/js/studio-home.js": true, "/js/studio-mqtt-ui.js": true, "/js/studio-renderer.js": true,
 	"/js/studio-runtime.js": true, "/js/studio-scene-commands.js": true, "/js/studio-ui.js": true,
 	"/js/studio-view.js": true, "/js/studio-visit-admin.js": true, "/js/studio-visit.js": true,
@@ -47,6 +48,7 @@ var studioBuiltinNames = []string{
 }
 
 var studioBuiltinFallbacks = map[string]bool{
+	"/assets/textures/epoxy-gray.jpg": true, "/assets/textures/epoxy-green.jpg": true, "/assets/textures/asphalt-industrial.jpg": true, "/assets/textures/concrete-fine.jpg": true, "/assets/textures/diamond-steel.jpg": true, "/assets/textures/brushed-steel.jpg": true, "/assets/textures/ribbed-metal.jpg": true, "/assets/textures/industrial-brick.jpg": true,
 	"/assets/glb/aircompressor.glb": true, "/assets/glb/boiler.glb": true,
 	"/assets/glb/car.glb": true, "/assets/glb/chiller.glb": true,
 	"/assets/glb/homogenizer.glb": true, "/assets/glb/pasteurizer.glb": true,
@@ -56,8 +58,10 @@ var studioBuiltinFallbacks = map[string]bool{
 }
 
 func studioBuiltinPublic(path string) bool {
-	if path == "/assets/textures/concrete048-color.jpg" {
-		return true
+	for _, t := range studioBuiltinTextures {
+		if path == "/assets/textures/"+t.Stem+".jpg" {
+			return true
+		}
 	}
 	for _, name := range studioBuiltinNames {
 		if path == "/assets/glb/"+name+".glb" || path == "/assets/thumbnails/"+name+".png" {

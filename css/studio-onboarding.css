@@ -9,3 +9,21 @@
 .onboard-asset-evidence h3{font-size:16px;margin:4px 0}
 .onboard-asset-evidence p{font-size:13px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:620px){.onboard-asset-evidence .onboard-actions>button{width:100%;white-space:normal;min-height:44px}}
+/* Compact guided setup; platform-only. Every action opens the real editor. */
+.onboard-guide{width:min(820px,calc(100% - 24px))}
+.onboard-timeline{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0;margin:4px 0 12px;gap:6px}
+.onboard-timeline li{display:flex;align-items:center;gap:6px;min-width:0;color:#64748b;background:#f7f9fc;padding:8px;border:1px solid #e2e8f0;border-radius:8px;font-size:12px}
+.onboard-timeline li.completed{color:#236749;background:#f0fbf5;border-color:#d5efdf}
+.onboard-timeline li.current{color:#165dff;background:#eff6ff;border-color:#b8d3ff}
+.onboard-numeral{display:grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#e5ebf4;font-weight:700}
+.onboard-timeline li.completed .onboard-numeral{background:#d5efdf}
+.onboard-timeline li.current .onboard-numeral{background:#dbeafe}
+.onboard-guide .onboard-next{background:#f5f9ff;color:#1d2129;border:1px solid #b8d3ff;padding:14px}
+.onboard-next-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.onboard-next-actions a{justify-content:center;min-height:36px}
+.onboard-guide .onboard-step{padding:10px;gap:4px}
+.onboard-guide .onboard-step h3,.onboard-guide .onboard-step p{margin:0}
+.onboard-guide .onboard-step>.button{min-height:32px;font-size:12px}
+.onboard-guide .onboard-asset-evidence,.onboard-guide .onboard-prep{background:#f7f8fa;color:#1d2129;border-color:#e5e6eb}
+.onboard-guide .onboard-link-row{grid-template-columns:minmax(0,1fr) auto auto}
+@media(max-width:620px){.onboard-timeline{grid-template-columns:repeat(2,minmax(0,1fr))}.onboard-timeline li{font-size:11px;padding:6px}.onboard-guide .onboard-next{padding:12px}.onboard-next-actions{width:100%}.onboard-next-actions a{flex:1 1 100%;min-height:40px;white-space:normal}.onboard-guide .onboard-link-row{grid-template-columns:1fr auto}.onboard-guide .onboard-link-row label{grid-column:1/-1}.onboard-guide .onboard-link-row a,.onboard-guide .onboard-link-row button{justify-self:stretch}.onboard-guide .onboard-steps{gap:6px}}

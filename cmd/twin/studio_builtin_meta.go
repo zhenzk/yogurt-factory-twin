@@ -8,12 +8,27 @@ import (
 
 const studioConcreteTexture = "builtin:concrete048-color"
 
+var studioBuiltinTextures = []struct{ Stem, Name string }{
+	{"concrete048-color", "工业混凝土地坪（ambientCG CC0）"},
+	{"epoxy-gray", "灰色环氧地坪"},
+	{"epoxy-green", "绿色环氧地坪"},
+	{"asphalt-industrial", "工业沥青道路"},
+	{"concrete-fine", "细纹混凝土"},
+	{"diamond-steel", "花纹防滑钢板"},
+	{"brushed-steel", "拉丝不锈钢"},
+	{"ribbed-metal", "压型金属板"},
+	{"industrial-brick", "工业砖墙"},
+}
+
 // These are individually reviewed, shipped public visual assets only.
 // Dynamic project assets must never be resolved through this function.
 func (s *Server) studioBuiltinMeta(id string) (StudioAsset, bool) {
-	if id == studioConcreteTexture {
-		const p = "assets/textures/concrete048-color.jpg"
-		a := StudioAsset{ID: id, Name: "工业混凝土地坪（ambientCG CC0）", Kind: "texture", URL: "/" + p}
+	for _, t := range studioBuiltinTextures {
+		if id != "builtin:"+t.Stem {
+			continue
+		}
+		p := "assets/textures/" + t.Stem + ".jpg"
+		a := StudioAsset{ID: id, Name: t.Name, Kind: "texture", URL: "/" + p}
 		if f, e := os.Stat(filepath.Join(s.root, filepath.FromSlash(p))); e == nil {
 			a.Size = int(f.Size())
 		}
@@ -33,8 +48,10 @@ func (s *Server) studioBuiltinMeta(id string) (StudioAsset, bool) {
 }
 
 func studioBuiltinKind(id string) string {
-	if id == studioConcreteTexture {
-		return "texture"
+	for _, t := range studioBuiltinTextures {
+		if id == "builtin:"+t.Stem {
+			return "texture"
+		}
 	}
 	if strings.HasPrefix(id, "builtin:") {
 		for _, n := range studioBuiltins {

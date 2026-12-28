@@ -53,7 +53,7 @@ foreach($match in [regex]::Matches($assetBlock.Groups[1].Value,'"([a-z0-9_-]+)"'
 foreach($r in @('twin-platform.exe','studio-maint.exe','studio-blender-mcp.exe','start-platform.ps1','supervise-platform.ps1','tools/studio_ai_build.py','README.md','STUDIO_README.md','DEPLOY_FACTORY.md','docs/STABILITY_RUNBOOK.md','docs/SIMULATION_ASSET_SOURCES.md','docs/SIMULATION_ACCEPTANCE.md')){[void]$paths.Add($r)}
 # Only explicitly declared builtins may have b64 source fallback. Preserve real binary where present.
 foreach($r in ($paths | Sort-Object)){
- if(!(Test-Path -LiteralPath (Join-Path $src $r)) -and $r -match '^assets/glb/[a-z0-9_-]+\.glb$' -and (Test-Path -LiteralPath (Join-Path $src ($r+'.b64')))){
+ if(!(Test-Path -LiteralPath (Join-Path $src $r)) -and $r -match '^assets/(?:glb/[a-z0-9_-]+\.glb|textures/[a-z0-9_-]+\.jpg)$' -and (Test-Path -LiteralPath (Join-Path $src ($r+'.b64')))){
    Copy-ReleaseFile ($r+'.b64')
  }else{Copy-ReleaseFile $r}
 }
