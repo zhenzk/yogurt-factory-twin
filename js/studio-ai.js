@@ -6,6 +6,32 @@ const labelState=(el,t,bad=false)=>{el.textContent=t;el.classList.toggle('ai-sta
 const badge=(el,text,type='neutral')=>{el.textContent=text;el.className='pill '+type};
 const safeSession=(key,value)=>{try{if(value)sessionStorage.setItem('studioAi'+key,value);else sessionStorage.removeItem('studioAi'+key)}catch{}};
 const readSession=key=>{try{return sessionStorage.getItem('studioAi'+key)||''}catch{return ''}};
+// Public demo convenience only. Store exactly two explicitly approved non-secret fields;
+// do not copy credentials, test state, plans, session IDs or whole server responses.
+const REMEMBER_KEY='studioAiPublicInterfaceV1';
+function rememberable(baseURL,model,key=''){
+ if(typeof baseURL!=='string'||typeof model!=='string'||baseURL.length>512||model.length>180||/[\u0000-\u001f\u007f]/.test(baseURL+model)||/[?#\\]/.test(baseURL))return false;
+ let u;try{u=new URL(baseURL)}catch{return false}
+ if(u.protocol!=='https:'||!u.hostname||u.username||u.password||u.search||u.hash||/^https:\/\/[^/?#]*@/i.test(baseURL))return false;
+ if(key&&(baseURL.includes(key)||model.includes(key)))return false;
+ // A pasted token-looking path/model is not safe to remember. This affects the
+ // browser convenience only, not the existing server/provider validation.
+ return !/(?:\bsk-[a-z0-9_-]{12,}|(?:api[_-]?key|access[_-]?token|password|secret|bearer)[=:/][^/\s]+)/i.test(baseURL+':'+model);
+}
+function readRemembered(){try{const raw=localStorage.getItem(REMEMBER_KEY);if(!raw)return null;let v=null;try{if(raw.length<=2048)v=JSON.parse(raw)}catch{}if(v?.v===1&&Object.keys(v).sort().join(',')==='baseURL,model,v'&&rememberable(v.baseURL,v.model))return {baseURL:v.baseURL,model:v.model};localStorage.removeItem(REMEMBER_KEY)}catch{}return null}
+function forgetRemembered(){try{localStorage.removeItem(REMEMBER_KEY);return true}catch{return false}}
+function refreshRememberControls(cloud){
+ $('aiRememberControls').hidden=!cloud;if(!cloud)return null;
+ const remembered=readRemembered();$('aiRememberOptIn').checked=!!remembered;$('aiForgetRemembered').disabled=!remembered;
+ labelState($('aiRememberStatus'),remembered?'此浏览器已记住接口和模型；不含 API Key。':'仅保存公开接口地址和模型 ID，请勿在这些字段夹带凭据。');return remembered;
+}
+function rememberAfterSave(d,approved,key){
+ if(!d.sessionScoped||!d.layoutOnly)return '';
+ if(!approved){const ok=forgetRemembered();refreshRememberControls(true);return ok?'':'；此浏览器记录无法清除，请检查浏览器存储权限'}
+ if(!rememberable(d.baseURL||'',d.model||'',key)){refreshRememberControls(true);labelState($('aiRememberStatus'),'当前地址或模型不适合存入浏览器；只保存了当前服务端会话设置，原浏览器记录不变。',true);return '；未将接口/模型写入浏览器'}
+ try{localStorage.setItem(REMEMBER_KEY,JSON.stringify({v:1,baseURL:d.baseURL,model:d.model||''}));refreshRememberControls(true);return '；此浏览器已记住接口和模型（无密钥）'}catch{refreshRememberControls(true);labelState($('aiRememberStatus'),'浏览器存储不可用，服务端设置仍已保存。',true);return '；浏览器未能记住接口和模型'}
+}
+
 async function api(path,method='GET',data,timeout=20000){
  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeout);
  try{const options={method,headers:{...headers()},cache:'no-store',signal:ctl.signal};if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data)}
@@ -22,19 +48,22 @@ function controls(){
  for(const id of ['aiSaveConfig','aiListModels','aiTestModel','aiBaseURL','aiAPIKey','aiModel','aiClearKey','aiModelList'])$(id).disabled=busy||!allowed||isRunning();
  $('aiPlanNew').disabled=busy||!tested||isRunning()||!!cfg?.layoutOnly;$('aiPlanRevise').disabled=busy||!tested||!planID||isRunning()||!!cfg?.layoutOnly;
  $('aiBuild').disabled=busy||!canBuild;$('aiCancelJob').disabled=busy||!isRunning();$('aiFit').disabled=!view;
- $('aiImport').disabled=busy||job?.state!=='ready'||!previewOK;$('aiAssetName').disabled=job?.state!=='ready';progress()
+ $('aiRememberOptIn').disabled=busy||!allowed||isRunning();$('aiForgetRemembered').disabled=busy||!allowed||!cfg?.sessionScoped||!cfg?.layoutOnly||!readRemembered();$('aiImport').disabled=busy||job?.state!=='ready'||!previewOK;$('aiAssetName').disabled=job?.state!=='ready';progress()
 }
 function applyCfg(d,fill=true){
- cfg=d;configDirty=false;const cloud=!!d.layoutOnly;const grid=document.querySelector('.ai-generation-grid'),steps=document.querySelector('.ai-steps');if(grid)grid.hidden=cloud;if(steps)steps.hidden=cloud;const head=document.querySelector('#sectionAI .page-heading p');if(cloud){const title=document.querySelector('#sectionAI h1');if(title)title.textContent='AI 服务配置';if(head)head.textContent='公网教学仅支持当前登录会话的 AI 服务配置、连通测试和编辑器内模板场景布局；本地 Blender MCP 才能生成GLB。';let n=$('aiSessionNotice');if(!n){n=make('p','当前登录会话独立保存API Key，其他试用者即使同账号也无法读取或使用；退出、会话到期或重启即清除。场景为公共共享演示，发送前请核对最小几何与提示，禁止输入真实资料，建议使用独立限额的试用Key而非生产凭据。','notice');n.id='aiSessionNotice';document.querySelector('.ai-config-card').prepend(n)}n.hidden=false}if(fill){$('aiBaseURL').value=d.baseURL||'';$('aiModel').value=d.model||''}$('aiAPIKey').value='';$('aiClearKey').checked=false;
- labelState($('aiKeyState'),d.keyConfigured?(d.sessionScoped?'本次登录会话已配置密钥（不回显，不与他人共享）':'密钥已保存在服务端内存（不回显）'):'未配置密钥；请填写自己的兼容服务凭据');
+ cfg=d;configDirty=false;const cloud=!!d.layoutOnly;const grid=document.querySelector('.ai-generation-grid'),steps=document.querySelector('.ai-steps');if(grid)grid.hidden=cloud;if(steps)steps.hidden=cloud;const head=document.querySelector('#sectionAI .page-heading p');if(cloud){const title=document.querySelector('#sectionAI h1');if(title)title.textContent='AI 服务配置';if(head)head.textContent='公网教学仅支持当前登录会话的 AI 服务配置、连通测试和编辑器内模板场景布局；本地 Blender MCP 才能生成GLB。';let n=$('aiSessionNotice');if(!n){n=make('p','当前登录会话独立保存API Key，其他试用者即使同账号也无法读取或使用；退出、会话到期或重启即清除。可主动选择在此浏览器记住接口与模型，但不会记住 Key。场景为公共共享演示，发送前请核对最小几何与提示，禁止输入真实资料，建议使用独立限额的试用Key而非生产凭据。','notice');n.id='aiSessionNotice';document.querySelector('.ai-config-card').prepend(n)}n.hidden=false}let remembered=refreshRememberControls(cloud&&!!d.sessionScoped);if(fill){$('aiBaseURL').value=d.baseURL||'';$('aiModel').value=d.model||'';if(remembered&&!d.baseURL&&!d.model&&!d.keyConfigured){$('aiBaseURL').value=remembered.baseURL;$('aiModel').value=remembered.model;configDirty=true;labelState($('aiRememberStatus'),'已从此浏览器预填接口与模型；请重新填写 API Key、保存并实际测试。')}}$('aiAPIKey').value='';$('aiClearKey').checked=false;
+ const local=d.persistence==='local-encrypted';
+ labelState($('aiKeyState'),d.persistenceError?d.persistenceError+' 请先排查本机存储；仅在确认丢弃无法恢复的旧记录后，勾选清除服务端密钥并使用合法地址保存。':d.keyConfigured?(local?'密钥已在本机服务端加密保存；留空保留，勾选可清除（不回显）':d.sessionScoped?'本次登录会话已配置密钥（不回显，不与他人共享）':'密钥已保存在服务端内存（不回显）'):'未配置密钥；请填写自己的兼容服务凭据',!!d.persistenceError);
+ $('aiPersistenceNote').textContent=(local?'正式本地实例：配置和密钥在服务端加密保存，重启可恢复；模型仍需重新测试。':d.sessionScoped?'公共演示：密钥仅在当前登录会话内，退出、到期或服务重启即清除；可主动在此浏览器记住接口和模型。':'演示模式：配置与密钥仅在服务端进程内，重启重新配置。')+' 密钥不回显、不写浏览器存储。默认仅接受 HTTPS 公网域名；管理员批准的本地与工厂内部服务须通过部署白名单启用。';
+
  badge($('aiTestBadge'),d.providerTested?'模型测试已通过':'未测试',d.providerTested?'runtime':'neutral');
  badge($('aiWorkerBadge'),d.layoutOnly?'云端模板组态 · Blender仅本地':d.workerAvailable&&d.blenderAvailable?'Blender / MCP 就绪':!d.blenderAvailable?'Blender 未找到':'MCP worker 未找到',d.workerAvailable&&d.blenderAvailable?'runtime':'draft');controls()
 }
 function accessFailure(e){cfg=null;$('aiAccessError').hidden=false;$('aiWorkspace').hidden=true;$('aiAccessError').textContent='AI 建模仅维护账号或恢复口令管理员可用。请先配置 TWIN_ADMIN_TOKEN（本机可用 start-platform.ps1 -AI），然后登录维护账号或输入恢复口令。'+(e?.status===403?'':' '+(e?.message||''));controls()}
 async function refreshCfg(){cfg=null;controls();try{const d=await api('config');$('aiAccessError').hidden=true;$('aiWorkspace').hidden=false;applyCfg(d);return true}catch(e){accessFailure(e);return false}}
 async function saveCfg(){
- const model=$('aiModel').value.trim(),baseURL=$('aiBaseURL').value.trim(),apiKey=$('aiAPIKey').value,clearKey=$('aiClearKey').checked;
- if(!baseURL)throw Error('请填写 Base URL');try{const d=await api('config','POST',{baseURL,model,apiKey,clearKey});applyCfg(d);return d}finally{$('aiAPIKey').value=''}
+ const model=$('aiModel').value.trim(),baseURL=$('aiBaseURL').value.trim(),apiKey=$('aiAPIKey').value,clearKey=$('aiClearKey').checked,approved=$('aiRememberOptIn').checked;
+ if(!baseURL)throw Error('请填写 Base URL');try{const d=await api('config','POST',{baseURL,model,apiKey,clearKey});applyCfg(d);const rememberedMessage=rememberAfterSave(d,approved,apiKey.trim());return {...d,rememberedMessage}}finally{$('aiAPIKey').value=''}
 }
 async function perform(fn,status){if(busy)return;busy=true;controls();try{await fn()}catch(e){labelState(status,e.message,true)}finally{busy=false;controls()}}
 function showModelList(list){
@@ -70,7 +99,9 @@ function renderJob(d){
 }
 function poll(){clearTimeout(pollTimer);if(!active||!job?.id||!isRunning())return;pollTimer=setTimeout(async()=>{try{renderJob(await api('jobs/'+encodeURIComponent(job.id)));poll()}catch(e){labelState($('aiJobStatus'),'任务状态暂不可读 · '+e.message,true);if(e.status===404){safeSession('JobID','');job=null;controls()}else poll()}},1100)}
 async function restore(){const pid=readSession('PlanID'),jid=readSession('JobID');if(pid&&!planID){try{renderPlan(await api('plans/'+encodeURIComponent(pid)))}catch{safeSession('PlanID','')}}if(jid&&!job){try{renderJob(await api('jobs/'+encodeURIComponent(jid)))}catch{safeSession('JobID','')}}if(job?.state==='ready')preview(job);poll()}
-$('aiConfigForm').onsubmit=e=>{e.preventDefault();perform(async()=>{await saveCfg();labelState($('aiConfigStatus'),'设置已保存，仅保留服务端内存；尚未进行外部模型测试。')},$('aiConfigStatus'))};
+$('aiConfigForm').onsubmit=e=>{e.preventDefault();perform(async()=>{const d=await saveCfg();labelState($('aiConfigStatus'),(d.persistence==='local-encrypted'?'设置已在本机服务端加密保存，重启可恢复；不会自动调用模型。':'当前服务端会话设置已保存，重启需重新输入密钥。')+(d.providerTested?' 模型本次测试已通过。':' 模型尚未测试。')+d.rememberedMessage)},$('aiConfigStatus'))};
+$('aiRememberOptIn').onchange=()=>{if(!$('aiRememberOptIn').checked){const ok=forgetRemembered();refreshRememberControls(!!cfg?.sessionScoped&&!!cfg?.layoutOnly);labelState($('aiRememberStatus'),ok?'已清除本机记录，当前服务端设置不变。':'无法清除此浏览器记录，请检查浏览器存储权限。',!ok)}else labelState($('aiRememberStatus'),'下次保存设置时记住接口与模型，不存 API Key。');controls()};
+$('aiForgetRemembered').onclick=()=>{const ok=forgetRemembered();refreshRememberControls(!!cfg?.sessionScoped&&!!cfg?.layoutOnly);labelState($('aiRememberStatus'),ok?'已清除本机记录，当前服务端设置不变。':'无法清除此浏览器记录，请检查浏览器存储权限。',!ok);controls()};
 for(const id of ['aiBaseURL','aiAPIKey','aiModel','aiClearKey'])$(id).addEventListener('input',()=>{configDirty=true;badge($('aiTestBadge'),'设置有修改','draft');controls()});
 $('aiModelList').onchange=()=>{if($('aiModelList').value){$('aiModel').value=$('aiModelList').value;$('aiModelList').value='';configDirty=true;badge($('aiTestBadge'),'选择后请测试','draft');controls()}};
 $('aiListModels').onclick=()=>perform(async()=>{await saveCfg();labelState($('aiConfigStatus'),'正在读取服务商模型列表…');const d=await api('models','POST',{},30000);showModelList(d.models);labelState($('aiConfigStatus'),'发现 '+(d.models||[]).length+' 个模型 ID；列表不代表生成兼容，仍需实际测试。')},$('aiConfigStatus'));
