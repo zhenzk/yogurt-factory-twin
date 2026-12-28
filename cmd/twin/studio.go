@@ -139,7 +139,7 @@ func studioIsVehicle(t StudioTile) bool {
 }
 func studioIsDecor(t StudioTile) bool {
 	switch t.AreaKind {
-	case "vehicle", "fence", "wall", "gate", "lamp", "tree":
+	case "vehicle", "fence", "wall", "gate", "lamp", "tree", "charger", "windturbine", "solarcarport":
 		return true
 	}
 	return studioIsVehicle(t)
@@ -246,7 +246,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 				return e
 			}
 			switch t.AreaKind {
-			case "", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard":
+			case "", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard", "solar", "solarcarport", "windturbine", "coolingtower", "boilerhouse", "wastewater", "substation", "firepool", "piperack", "trestle", "silos", "charger":
 			default:
 				return errors.New("无效区域类型")
 			}
