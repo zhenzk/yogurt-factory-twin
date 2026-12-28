@@ -45,6 +45,7 @@ type StudioTile struct {
 	LegacyDeviceID                           string             `json:",omitempty"`
 	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
 	NativeModel                              bool               `json:",omitempty"`
+	Flat                                     bool               `json:",omitempty"`
 	Connections                              []StudioConnection `json:",omitempty"`
 }
 type StudioFactory struct {
