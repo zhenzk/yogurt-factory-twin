@@ -10,6 +10,7 @@ import (
 // No timers/goroutines per device and no requests to PLC, network broker or IoTDB.
 type StudioReading struct {
 	ID, Name, Unit, Source, Quality, At string
+	CollectedAt                         string `json:",omitempty"`
 	Value                               *float64
 	Alarm                               bool
 }

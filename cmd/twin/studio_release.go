@@ -20,6 +20,7 @@ const studioReleaseBytes = 128 << 20
 
 type StudioPoint struct {
 	ID, Name, Unit, Source, Address, Node string
+	SourceID, Topic, ClientID, Group, Key string `json:",omitempty"`
 	Min, Max, Base, PeriodSec             float64
 	AlarmEnabled                          bool
 	AlarmLow, AlarmHigh                   float64
@@ -217,6 +218,15 @@ func (s *Server) studioReleaseRoute(w http.ResponseWriter, r *http.Request, p st
 			errJSON(w, 500, "草稿数据损坏")
 			return
 		}
+		if f.BaseMap != nil && !f.BaseMap.ShowOnScreen {
+			f.BaseMap = nil
+			clean, qe := json.Marshal(f)
+			if qe != nil {
+				errJSON(w, 500, "发布布局生成失败")
+				return
+			}
+			raw = string(clean)
+		}
 		if e = s.studioValidateReleaseModels(tx, f); e != nil {
 			errJSON(w, 422, e.Error())
 			return
@@ -310,7 +320,7 @@ func (s *Server) studioReleaseAssets(f StudioFactory, rel StudioRelease) ([]Stud
 	used := studioUsedAssets(f)
 	// Missing workshop models are rendered using the immutable shipped generic hall.
 	for _, tile := range f.Workshops {
-		if tile.Kind != "equipment" && tile.Model == "" {
+		if tile.Kind != "equipment" && tile.Model == "" && !studioUsesProceduralArea(tile) {
 			used["builtin:factorybuilding"] = true
 		}
 	}
@@ -412,10 +422,12 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		for i := range f.Workshops {
 			for j := range f.Workshops[i].Points {
 				f.Workshops[i].Points[j].Address = ""
+				stripStudioMQTTBinding(&f.Workshops[i].Points[j])
 			}
 			for k := range f.Workshops[i].Devices {
 				for j := range f.Workshops[i].Devices[k].Points {
 					f.Workshops[i].Devices[k].Points[j].Address = ""
+					stripStudioMQTTBinding(&f.Workshops[i].Devices[k].Points[j])
 				}
 			}
 		}
@@ -460,6 +472,10 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		w.Header().Set("Cache-Control", "private,no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'")
 		http.ServeContent(w, r, aid, time.Time{}, bytes.NewReader(blob))
+		return
+	}
+	if !s.studioDemo && len(parts) == 2 && (parts[1] == "summary" || parts[1] == "points") && studioFactoryHasMQTT(f) && !studioMQTTCanReadTelemetry(r) {
+		errJSON(w, 403, "Authenticated business viewer required for live telemetry")
 		return
 	}
 	if len(parts) == 2 && parts[1] == "summary" {
@@ -507,6 +523,9 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 	errJSON(w, 404, "运行资源不存在")
 }
 func validateStudioPoint(p StudioPoint) error {
+	if e := validateStudioMQTTPoint(p); e != nil {
+		return e
+	}
 	if !studioIDPattern.MatchString(p.ID) || !studioName(p.Name, 64) || utf8.RuneCountInString(p.Unit) > 16 || utf8.RuneCountInString(p.Address) > 240 || utf8.RuneCountInString(p.Node) > 120 {
 		return errors.New("点位编号、名称、单位、地址或语义节点无效")
 	}
@@ -536,7 +555,7 @@ func validateStudioPoint(p StudioPoint) error {
 			return errors.New("请检查模拟上下限、基准值和周期（2–3600秒）")
 		}
 	case "mqtt", "iotdb", "http":
-		if strings.TrimSpace(p.Address) == "" {
+		if strings.TrimSpace(p.Address) == "" && !(p.Source == "mqtt" && studioMQTTHasTuple(p)) {
 			return fmt.Errorf("%s 点位需填写主题、路径或标识", p.Source)
 		}
 	default:

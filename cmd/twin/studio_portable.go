@@ -145,6 +145,13 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 	if pf.GroundTexture, e = assetRef(f.GroundTexture, "texture"); e != nil {
 		return pkg, summary, e
 	}
+	if b := f.BaseMap; b != nil {
+		ref, qe := assetRef(b.Asset, "texture")
+		if qe != nil {
+			return pkg, summary, qe
+		}
+		pf.BaseMap = &portableBaseMap{Asset: ref, X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen}
+	}
 	var convert func(StudioTile, bool) (portableTile, error)
 	convert = func(t StudioTile, top bool) (portableTile, error) {
 		if objectRefs[t.ID] != "" || len(objectRefs) >= 3000 || !studioIDPattern.MatchString(t.ID) {
@@ -156,14 +163,14 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		if top && t.Kind != "equipment" {
 			kind = "workshop"
 		}
-		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, Devices: []portableTile{}}
+		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Devices: []portableTile{}}
 		if o.Model, e = assetRef(t.Model, "model"); e != nil {
 			return o, e
 		}
 		// The implied generic workshop building is rendered by the release path.
 		// Carry it as a real resource so a target with a changed built-in asset
 		// still imports the same geometry rather than silently substituting.
-		if kind == "workshop" && o.Model == "" {
+		if kind == "workshop" && o.Model == "" && !studioUsesProceduralArea(t) {
 			if o.Model, e = assetRef("builtin:factorybuilding", "model"); e != nil {
 				return o, e
 			}
@@ -327,7 +334,7 @@ func (s *Server) portableRecovery(ctx context.Context, key string) (portableResu
 		} else {
 			sm.WorkshopCount++
 			sm.DeviceCount += len(t.Devices)
-			if t.Model == "" {
+			if t.Model == "" && !studioUsesProceduralArea(t) {
 				add("builtin:factorybuilding")
 			}
 		}

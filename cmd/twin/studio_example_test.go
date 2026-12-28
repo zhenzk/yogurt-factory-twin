@@ -147,13 +147,11 @@ func TestStudioExampleSeedBudget(t *testing.T) {
 	}
 }
 
-func TestStudioExampleLayoutMigrationAndBounds(t *testing.T) {
+func TestStudioExampleLegacyPreservedAndNewBounds(t *testing.T) {
 	s := onboardingFixture(t)
 	if err := s.seedStudioDemo(); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate a previously seeded example with centred (negative) device
-	// coordinates and undersized workshop blocks.
 	var raw string
 	if e := s.db.QueryRow("SELECT document FROM studio_factories WHERE id=?", studioExampleID).Scan(&raw); e != nil {
 		t.Fatal(e)
@@ -163,42 +161,49 @@ func TestStudioExampleLayoutMigrationAndBounds(t *testing.T) {
 		t.Fatal(e)
 	}
 	for i := range f.Workshops {
-		f.Workshops[i].W = 11
+		if !f.Workshops[i].LocalBounds {
+			t.Fatal("fresh sample must be bounded")
+		}
 		for j := range f.Workshops[i].Devices {
-			f.Workshops[i].Devices[j].X -= 14
-			f.Workshops[i].Devices[j].Z -= 6
+			f.Workshops[i].Devices[j].X -= 20
+			f.Workshops[i].Devices[j].Z -= 10
 		}
 	}
 	if s.validateStudio(&f) == nil {
-		t.Fatal("out-of-workshop devices must fail validation")
+		t.Fatal("new bounded layout accepted out-of-range device")
 	}
-	data, _ := json.Marshal(f)
-	if _, e := s.db.Exec("UPDATE studio_factories SET document=? WHERE id=?", string(data), studioExampleID); e != nil {
+	for i := range f.Workshops {
+		f.Workshops[i].LocalBounds = false
+	}
+	if e := s.validateStudio(&f); e != nil {
+		t.Fatal("legacy free grid must remain valid", e)
+	}
+	legacy, _ := json.Marshal(f)
+	if _, e := s.db.Exec("UPDATE studio_factories SET document=? WHERE id=?", string(legacy), studioExampleID); e != nil {
 		t.Fatal(e)
 	}
-	if _, e := s.db.Exec("UPDATE studio_releases SET document=? WHERE factory_id=?", string(data), studioExampleID); e != nil {
+	if _, e := s.db.Exec("UPDATE studio_releases SET document=? WHERE factory_id=?", string(legacy), studioExampleID); e != nil {
 		t.Fatal(e)
 	}
-	if err := s.seedStudioDemo(); err != nil {
-		t.Fatal(err)
-	}
-	got, _, _, e := studioGetActive(s.db, studioExampleID)
+	before, _, _, e := studioGetActive(s.db, studioExampleID)
 	if e != nil {
 		t.Fatal(e)
 	}
-	devices := 0
-	for _, ws := range got.Workshops {
-		for _, d := range ws.Devices {
-			devices++
-			if d.X < 0 || d.Z < 0 || d.X+d.W > ws.W || d.Z+d.D > ws.D {
-				t.Fatalf("device %s still outside %s: %d,%d %dx%d in %dx%d", d.Name, ws.Name, d.X, d.Z, d.W, d.D, ws.W, ws.D)
-			}
-		}
+	if e = s.seedStudioDemo(); e != nil {
+		t.Fatal(e)
 	}
-	if devices != 24 {
-		t.Fatalf("devices=%d", devices)
+	var draft, pub string
+	if e = s.db.QueryRow("SELECT document FROM studio_factories WHERE id=?", studioExampleID).Scan(&draft); e != nil {
+		t.Fatal(e)
 	}
-	if err := s.validateStudio(&got); err != nil {
-		t.Fatal(err)
+	if e = s.db.QueryRow("SELECT document FROM studio_releases WHERE factory_id=? AND version=1", studioExampleID).Scan(&pub); e != nil {
+		t.Fatal(e)
+	}
+	if draft != string(legacy) || pub != string(legacy) {
+		t.Fatal("startup rewrote historical draft or publication")
+	}
+	after, _, _, e := studioGetActive(s.db, studioExampleID)
+	if e != nil || after.Revision != before.Revision {
+		t.Fatal(e)
 	}
 }

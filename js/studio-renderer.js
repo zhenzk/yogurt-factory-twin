@@ -26,20 +26,55 @@ function createPreview(host,options){
  const r=new T.WebGLRenderer({antialias:true});r.setPixelRatio(Math.min(devicePixelRatio||1,1.5));r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=visit?1.15:.95;host.replaceChildren(r.domElement);
  const camera=new T.PerspectiveCamera(42,1,.1,10000000),ctrl=new T.OrbitControls(camera,r.domElement);ctrl.enableDamping=false;ctrl.maxPolarAngle=Math.PI*.49;
  scene.add(new T.HemisphereLight(visit?0xf5f8fd:0xe0e7eb,visit?0x9aab94:0x3c4a51,visit?2.2:2.0));const sun=new T.DirectionalLight(visit?0xfff4e3:0xffecdf,visit?3.1:2.6);sun.position.set(10,30,15);scene.add(sun);
- const ts=options.tiles,unit=options.unit;let minX=-2,minZ=-2,maxX=2,maxZ=2;if(ts.length){const pad=assetPreview?.45:panorama?1.35:options.appearance==="runtime"?1.1:2;minX=Math.min(...ts.map(t=>t.X))-pad;maxX=Math.max(...ts.map(t=>t.X+t.W))+pad;minZ=Math.min(...ts.map(t=>t.Z))-pad;maxZ=Math.max(...ts.map(t=>t.Z+t.D))+pad}
+ const ts=options.tiles,unit=options.unit;
+ const longArea=t=>t.AreaKind==='piperack'||t.AreaKind==='trestle',linearArea=t=>['piperack','trestle','fence','wall','road','gate'].includes(t.AreaKind);
+ const offsetX=t=>(t.CenterOffsetX||0)+(t.PositionOffsetX||0),offsetZ=t=>(t.CenterOffsetZ||0)+(t.PositionOffsetZ||0);
+ // A seam is a display-only match between two opposite, exactly coincident ends.
+ // Neighbour buckets tolerate rounding at a boundary; crowded/ambiguous buckets
+ // deliberately retain separate supports rather than welding overlapping objects.
+ const jointTol=1e-6,endpointBuckets=new Map(),endpoints=[],linearJoints=new Map();
+ const bucketKey=(prefix,x,z)=>prefix+'|'+x+'|'+z;
+ for(const t of ts){if(!longArea(t)||t.Model||endpoints.length>=6000)continue;
+  const alongX=t.W>=t.D,len=Math.max(t.W,t.D),short=Math.min(t.W,t.D),a=(t.Rotation||0)*Math.PI/180,
+   ux=alongX?Math.cos(a):Math.sin(a),uz=alongX?-Math.sin(a):Math.cos(a),cx=t.X+t.W/2+offsetX(t),cz=t.Z+t.D/2+offsetZ(t),
+   prefix=[t.AreaKind,short,t.ModelY||0,t.ModelScale||1].join('|');
+  if(![len,short,ux,uz,cx,cz].every(Number.isFinite)||len<=0||short<=0)continue;
+  for(const sign of [-1,1]){const x=cx+sign*ux*len/2,z=cz+sign*uz*len/2,ix=Math.floor(x/jointTol),iz=Math.floor(z/jointTol);
+   if(!Number.isSafeInteger(ix)||!Number.isSafeInteger(iz))continue;
+   const end={id:String(t.ID),sign,x,z,dx:sign*ux,dz:sign*uz,ix,iz,prefix};endpoints.push(end);
+   const key=bucketKey(prefix,ix,iz),bucket=endpointBuckets.get(key);
+   if(bucket){if(bucket.length<3)bucket.push(end)}else endpointBuckets.set(key,[end]);
+  }
+ }
+ function oppositeEnd(end){let other=null;
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){const bucket=endpointBuckets.get(bucketKey(end.prefix,end.ix+x,end.iz+z));if(!bucket)continue;
+   if(bucket.length>=3)return null; // bounded work even for thousands of coincident endpoints
+   for(const e of bucket){if(e.id===end.id||Math.hypot(e.x-end.x,e.z-end.z)>jointTol||e.dx*end.dx+e.dz*end.dz>=-.99999999)continue;if(other)return null;other=e}
+  }
+  return other;
+ }
+ let jointCount=0;
+ function setJoint(end,owned){let j=linearJoints.get(end.id);if(!j){j=new Map();linearJoints.set(end.id,j)}j.set(end.sign,owned?'owner':'omit')}
+ for(const end of endpoints){const other=oppositeEnd(end);if(!other||end.id>=other.id||oppositeEnd(other)!==end)continue;setJoint(end,true);setJoint(other,false);jointCount++}
+ host.dataset.renderLinearJoints=String(jointCount);
+ // Long strips retain local W/D and the offset centre; world extents must include rotation.
+ function footprint(t){if(!linearArea(t)){const x=t.X+offsetX(t),z=t.Z+offsetZ(t);return [x,z,x+t.W,z+t.D]}
+  const a=(t.Rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),x=t.X+t.W/2+offsetX(t),z=t.Z+t.D/2+offsetZ(t),hx=(t.W*c+t.D*s)/2,hz=(t.W*s+t.D*c)/2;
+  return [x-hx,z-hz,x+hx,z+hz]}
+ const footprints=ts.map(footprint);let minX=-2,minZ=-2,maxX=2,maxZ=2;if(ts.length){const pad=assetPreview?.45:panorama?1.35:options.appearance==="runtime"?1.1:2;minX=Math.min(...footprints.map(b=>b[0]))-pad;maxX=Math.max(...footprints.map(b=>b[2]))+pad;minZ=Math.min(...footprints.map(b=>b[1]))-pad;maxZ=Math.max(...footprints.map(b=>b[3]))+pad}
  const cx=(minX+maxX)*unit/2,cz=(minZ+maxZ)*unit/2,extent=Math.max((maxX-minX)*unit,(maxZ-minZ)*unit,5);
  const floor=new T.Mesh(new T.PlaneGeometry((maxX-minX)*unit,(maxZ-minZ)*unit),new T.MeshStandardMaterial({color:options.groundColor||'#a6aea2',roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.set(cx,-.03,cz);scene.add(floor);
- const centerX=t=>(t.X+t.W/2+(t.CenterOffsetX||0))*unit,centerZ=t=>(t.Z+t.D/2+(t.CenterOffsetZ||0))*unit;const visualContext=new T.Group(),shell=new T.Group(),floorMats=new Map();scene.add(visualContext,shell);
+ const centerX=t=>(t.X+t.W/2+offsetX(t))*unit,centerZ=t=>(t.Z+t.D/2+offsetZ(t))*unit;const visualContext=new T.Group(),shell=new T.Group(),floorMats=new Map();scene.add(visualContext,shell);
  // The visit layer changes lighting and framing only. Its platform edge is illustrative, never a surveyed boundary.
  if(visit){const base=new T.Mesh(new T.BoxGeometry((maxX-minX)*unit,Math.min(.65,Math.max(.12,extent*.025)),(maxZ-minZ)*unit),new T.MeshStandardMaterial({color:isFactory?'#78857d':'#a4aaa5',roughness:.94}));base.position.set(cx,-base.geometry.parameters.height/2-.08,cz);visualContext.add(base);
   r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;floor.receiveShadow=true;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.target.position.set(cx,0,cz);scene.add(sun.target);sun.position.set(cx-extent*.65,extent*1.3,cz+extent*.48);const sb=extent*.77;Object.assign(sun.shadow.camera,{left:-sb,right:sb,top:sb,bottom:-sb,near:.1,far:extent*4});sun.shadow.bias=-.00015;sun.shadow.normalBias=unit*.003;sun.shadow.camera.updateProjectionMatrix();}
- function slab(x,z,w,d,color,y=.005){if(w<=0||d<=0)return;if(!floorMats.has(color))floorMats.set(color,new T.MeshStandardMaterial({color,roughness:.92}));const m=new T.Mesh(new T.PlaneGeometry(w,d),floorMats.get(color));m.rotation.x=-Math.PI/2;m.position.set(x,y,z);if(visit)m.receiveShadow=true;visualContext.add(m)}
+ function slab(x,z,w,d,color,y=.005,angle=0){if(w<=0||d<=0)return;if(!floorMats.has(color))floorMats.set(color,new T.MeshStandardMaterial({color,roughness:.92}));const m=new T.Mesh(new T.PlaneGeometry(w,d),floorMats.get(color));m.rotation.set(-Math.PI/2,0,angle);m.position.set(x,y,z);if(visit)m.receiveShadow=true;visualContext.add(m)}
  function stripe(x,z,w,d){slab(x,z,w,d,'#dce1c8',.026)}
- function freeGaps(axis){const intervals=ts.map(t=>[t[axis],t[axis]+(axis==='X'?t.W:t.D)]).sort((a,b)=>a[0]-b[0]);let end=intervals[0]?.[1],g=[];for(const [a,b] of intervals.slice(1)){if(a>end+.35)g.push([end,a]);end=Math.max(end,b)}return g}
+ function freeGaps(axis){const n=axis==='X'?0:1,intervals=footprints.map(b=>[b[n],b[n+2]]).sort((a,b)=>a[0]-b[0]);let end=intervals[0]?.[1],g=[];for(const [a,b] of intervals.slice(1)){if(a>end+.35)g.push([end,a]);end=Math.max(end,b)}return g}
  if(!panorama){const gg=new T.GridHelper(extent,Math.min(128,Math.max(4,Math.ceil(extent/unit))),0x506469,0x758389);gg.position.set(cx,.01,cz);scene.add(gg)}
  else if(isFactory&&(!options.groundTexture||options.groundTexture==='builtin:concrete048-color')){
   // Derived from free grid corridors, illustrative only; a real ground image supersedes this.
-  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#a7afa8':'#879397',.006)}
+  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#a7afa8':'#879397',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
   let marks=0;
   for(const [a,b] of freeGaps('X').slice(0,16)){const w=Math.min(8,(b-a)*unit*.66),x=(a+b)*unit/2;slab(x,cz,w,(maxZ-minZ-.5)*unit,visit?'#697775':'#465761',.013);for(let z=(minZ+.6)*unit;z<(maxZ-.6)*unit&&marks<160;z+=Math.max(3,unit*.3),marks++)stripe(x,z,.12,Math.max(1.4,unit*.14))}
   for(const [a,b] of freeGaps('Z').slice(0,16)){const d=Math.min(8,(b-a)*unit*.66),z=(a+b)*unit/2;slab(cx,z,(maxX-minX-.5)*unit,d,visit?'#697775':'#465761',.016);for(let x=(minX+.6)*unit;x<(maxX-.6)*unit&&marks<320;x+=Math.max(3,unit*.3),marks++)stripe(x,z,Math.max(1.4,unit*.14),.12)}
@@ -48,7 +83,7 @@ function createPreview(host,options){
   const wallMat=new T.MeshStandardMaterial({color:visit?'#d7d7ca':'#a4b3b7',roughness:.9}),wallHeight=Math.min(2.1,Math.max(.65,extent*.09));
   const rear=new T.Mesh(new T.BoxGeometry((maxX-minX)*unit,wallHeight,.12),wallMat);rear.position.set(cx,wallHeight/2,minZ*unit);shell.add(rear);
   const left=new T.Mesh(new T.BoxGeometry(.12,wallHeight,(maxZ-minZ)*unit),wallMat);left.position.set(minX*unit,wallHeight/2,cz);shell.add(left);
-  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#b7c1bd':'#778c91',.006)}
+  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#b7c1bd':'#778c91',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
   for(const [a,b] of freeGaps('X').slice(0,12)){const w=Math.min(.12,(b-a)*unit*.2),x=(a+b)*unit/2;slab(x,cz,w,(maxZ-minZ)*unit,'#b8b18b',.02)}
   shell.visible=true;
  }
@@ -73,13 +108,13 @@ function createPreview(host,options){
   for(let i=0;i<5;i++)slab(entry+(i-2)*apron/5,Z2-m*.62,apron/8,Math.min(1.9,m*.25),'#e0e6da',.03);
   box(entry-apron*.64,Z2-m*.19,.55,.65,2.2,'#e8ebe5');box(entry+apron*.64,Z2-m*.19,.55,.65,2.2,'#e8ebe5');
   box(entry+apron*.64+1.1,Z2-m*.26,1.4,1.6,1.2,'#899b9c');
-  const wh=ts.find(t=>t.Model==='builtin:warehousebuilding'),wx=(wh.X+wh.W/2)*unit,wz=(wh.Z+wh.D)*unit+Math.min(m*.35,2.5);
+  const wh=ts.find(t=>t.Model==='builtin:warehousebuilding'),wx=centerX(wh),wz=(wh.Z+wh.D+offsetZ(wh))*unit+Math.min(m*.35,2.5);
   if(wz<Z2-m*.9){const ww=Math.min(wh.W*unit*.74,22),wd=Math.min(m*.48,3.2);slab(wx,wz,ww,wd,'#94a5a3',.025);for(let i=0;i<4;i++)slab(wx+(i-1.5)*ww/4,wz,.13,wd*.8,'#e9dfb4',.035)}
   for(let i=0;i<3;i++){const zz=Z+D*(.18+i*.31);tree(X+border/2,zz);tree(X2-border/2,zz)}
   // The L-shaped sample often has a spare forecourt. Fill it only when the
   // derived area is outside every published building and road corridor.
   const zg=freeGaps('Z')[0],px0=gap?gap[1]*unit+1:0,pz0=zg?zg[1]*unit+1:0,px1=X2-unit*1.1,pz1=Z2-unit*1.1;
-  if(gap&&zg&&px1-px0>=10&&pz1-pz0>=9&&ts.every(t=>t.X*unit>=px1||(t.X+t.W)*unit<=px0||t.Z*unit>=pz1||(t.Z+t.D)*unit<=pz0)){
+  if(gap&&zg&&px1-px0>=10&&pz1-pz0>=9&&footprints.every(b=>b[0]*unit>=px1||b[2]*unit<=px0||b[1]*unit>=pz1||b[3]*unit<=pz0)){
    const pw=px1-px0,pd=pz1-pz0,pcx=(px0+px1)/2,pcz=(pz0+pz1)/2;
    slab(pcx,pcz,pw,pd,'#8da79a',.019);
    slab(pcx,pcz-pd*.17,pw*.85,pd*.52,'#859797',.026);
@@ -143,38 +178,48 @@ else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.ma
       for(let bI=0;bI<3;bI++){cyl(.09,.13,1.1,'#c9d2d6',px-1.1+bI*1.1,3.3,-d*.18,8);const s=new T.Mesh(new T.SphereGeometry(.17,10,8),mat('#e8d98a'));s.position.set(px-1.1+bI*1.1,3.95,-d*.18);g.add(s)}}
     for(const gx of[-w*.42,w*.42]){box(.22,5.5,.22,'#8b979d',gx,2.75,d*.32)}box(w*.88,.22,.22,'#8b979d',0,5.5,d*.32)}
   else if(kind==='firepool'){box(w,.35,d,'#b05548',0,.17,0);box(w*.92,.4,d*.92,'#4a7d96',0,.22,0);cyl(.22,.28,1,'#c23b2e',w*.4,.5,-d*.32,10)}
-  else if(kind==='piperack'||kind==='trestle'){const alongX=w>=d,long=Math.max(w,d),h=kind==='piperack'?4.2:5,n=Math.max(2,Math.round(long/6));
-    for(let i=0;i<=n;i++){const a=-long/2+long*i/n;for(const sgn of[-1,1])box(.28,h,.28,'#7d8a91',alongX?a:sgn*Math.min(w,d)*.32,h/2,alongX?sgn*Math.min(w,d)*.32:a);
-      box(alongX?.28:Math.min(w,d)*.8,.24,alongX?Math.min(w,d)*.8:.28,'#7d8a91',alongX?a:0,h,alongX?0:a)}
-    if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'];for(let i=0;i<3;i++){const pipe=cyl(.26,.26,long,cols[i],alongX?0:(i-1)*.75,h+.45,alongX?(i-1)*.75:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
-    else{box(alongX?w:Math.min(w,d)*.85,.22,alongX?Math.min(w,d)*.85:d,'#93a3ab',0,h+.15,0);
-      for(const sgn of[-1,1]){box(alongX?w:.08,.08,alongX?.08:d,'#c3ced3',alongX?0:sgn*Math.min(w,d)*.4,h+1.15,alongX?sgn*Math.min(w,d)*.4:0);
-        const m=Math.max(2,Math.round(long/3));for(let i=0;i<=m;i++){const a=-long/2+long*i/m;box(.08,1,.08,'#c3ced3',alongX?a:sgn*Math.min(w,d)*.4,h+.65,alongX?sgn*Math.min(w,d)*.4:a)}}}}
+  else if(kind==='piperack'||kind==='trestle'){
+    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),h=kind==='piperack'?4.2:5,n=Math.min(86,Math.max(2,Math.ceil(long/6))),post=Math.min(.28,short*.15,long*.15),cross=short*.8;
+    // Instance repeated members: bounded draw calls, exact ends, and no overshoot from post thickness.
+    const members=(bw,bh,bd,c,points)=>{const m=new T.InstancedMesh(new T.BoxGeometry(bw,bh,bd),mat(c),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>m.setMatrixAt(i,tmp.makeTranslation(x,y,z)));m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();g.add(m);return m};
+    const supports=[],crossbars=[],joint=linearJoints.get(String(t.ID)),endMember=(i,n,thickness)=>{const sign=i===0?-1:i===n?1:0,mode=sign&&joint?.get(sign);return mode==='omit'?null:mode==='owner'?sign*long/2:-long/2+thickness/2+(long-thickness)*i/n};
+    for(let i=0;i<=n;i++){const a=endMember(i,n,post);if(a===null)continue;for(const sgn of[-1,1])supports.push([alongX?a:sgn*short*.32,h/2,alongX?sgn*short*.32:a]);crossbars.push([alongX?a:0,h,alongX?0:a])}
+    members(post,h,post,'#7d8a91',supports);members(alongX?post:cross,.24,alongX?cross:post,'#7d8a91',crossbars);
+    if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'],pr=Math.min(.26,short*.09),step=Math.min(.75,short*.3);for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,h+.45,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
+    else{box(alongX?w:short,.22,alongX?short:d,'#93a3ab',0,h+.15,0);
+      const rails=[],railPosts=[],rail=Math.min(.08,short*.08,long*.08),m=Math.min(172,Math.max(2,Math.ceil(long/3)));
+      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),h+1.15,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),h+.65,alongX?sgn*(short/2-rail/2):a])}}
+      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);members(rail,1,rail,'#c3ced3',railPosts)}
+  }
   else if(kind==='silos'){const n=Math.max(2,Math.round(w/5)),r=Math.min(d*.34,w/n*.4);
     for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n;cyl(r,r,9,'#b4bfc5',px,4.5,0,20);
       const roof=new T.Mesh(new T.ConeGeometry(r*1.04,1.6,20),mat('#8a979e'));roof.position.set(px,9.8,0);g.add(roof);
       cyl(r*1.01,r*1.01,.18,'#93a3ab',px,3,0,20);cyl(r*1.01,r*1.01,.18,'#93a3ab',px,6.4,0,20)}}
   else if(kind==='charger'){box(.7,1.5,.45,'#3f9e8f',0,.75,0);box(.45,.55,.06,'#dff5ef',0,1.05,.26);box(.8,.14,.6,'#2c3a40',0,.07,0)}
   else return null;
-  g.rotation.y=t.Rotation*Math.PI/180;g.scale.setScalar(t.ModelScale||1);
+  g.rotation.y=t.Rotation*Math.PI/180;if(longArea(t))g.scale.set(1,t.ModelScale||1,1);else g.scale.setScalar(t.ModelScale||1);
   g.position.set(centerX(t),t.ModelY||0,centerZ(t));
   if(visit)g.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(visitShadowCasters<80){o.castShadow=true;visitShadowCasters++}}});
-  scene.add(g);mark(g,t);return g;
+  if(longArea(t)){const cost=geometryCost(g);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.updateMatrixWorld(true);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(g).max.y)}scene.add(g);mark(g,t);return g;
  }
- function placeholder(t){const w=t.W*unit*.92,d=t.D*unit*.92;
+ function placeholder(t){const shrink=longArea(t)?1:.92,w=t.W*unit*shrink,d=t.D*unit*shrink;
   if(!t.Model){const dec=areaDecor(t,w,d);if(dec)return dec}
-  const h=t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=t.Rotation*Math.PI/180;m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(t.ModelScale||1)+(t.ModelY||0),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);return m}
+  const h=t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=t.Rotation*Math.PI/180;if(longArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(t.ModelScale||1)+(t.ModelY||0),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);return m}
  const labels=new Map(),arrows=new Map(),lastStates=new Map();
 const stateColors={normal:'#8ac9ae',alarm:'#f47364',offline:'#82919a',stale:'#edbe73',unconnected:'#9aa6ab',unconfigured:'#637781',unconfirmed:'#82919a'};
 const stateTexts={normal:'模拟在线',alarm:'模拟告警',offline:'模拟离线',stale:'模拟陈旧',unconnected:'未接入',unconfigured:'未组态',unconfirmed:'数据待确认'};
 function tagText(tag){if(!tag||!tag.Label&&tag.Value==null)return '';const v=tag.Value==null?'—':(Math.round(tag.Value*100)/100)+(tag.Unit?' '+tag.Unit:'');return (tag.Label?tag.Label+' ':'')+v}
 function paintLabel(c,name,state,tag){const g=c.getContext('2d');g.clearRect(0,0,256,96);const tt=tagText(tag);
- if(visit){g.fillStyle='#f8faf5f5';g.beginPath();g.roundRect(2,3,252,58,9);g.fill();g.strokeStyle='#788a7c';g.lineWidth=2;g.stroke();g.fillStyle='#263c32';g.font='600 33px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,128,32,232);return}const bh=tt?84:48,by=tt?6:24;g.fillStyle='#14232be6';g.beginPath();g.roundRect(18,by,220,bh,8);g.fill();g.strokeStyle=tt?'#57c7d488':'#ffffff33';g.lineWidth=1;g.stroke();g.fillStyle=panorama&&!options.demo?'#9aa6ab':stateColors[state]||'#637781';g.beginPath();g.arc(40,by+24,7,0,7);g.fill();g.fillStyle='#f0f4f5';g.font='600 24px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,140,by+25,180);if(tt){g.fillStyle='#8fe3ee';g.font='600 23px Microsoft YaHei,sans-serif';g.fillText(tt,128,by+62,216)}}
-function setStates(map){if(dead||lost||visit)return;let changed=false;for(const t of ts){const sprite=labels.get(t.ID);if(!sprite)continue;const state=panorama&&!options.demo?'unconnected':map.get(t.ID)?.State||'unconfigured';const tag=map.get(t.ID)?.Tag,sig=state+'|'+tagText(tag);if(lastStates.get(t.ID)!==sig){lastStates.set(t.ID,sig);paintLabel(sprite.material.map.image,t.Name,state,tag);sprite.material.map.needsUpdate=true;changed=true}let arrow=arrows.get(t.ID);if(state==='alarm'&&!arrow){const size=Math.max(.3,Math.min(3,sprite.scale.x*.22));arrow=new T.Mesh(new T.ConeGeometry(size*.4,size,10),new T.MeshBasicMaterial({color:0xff4c43,depthTest:false}));arrow.rotation.z=Math.PI;arrow.renderOrder=10;scene.add(arrow);arrows.set(t.ID,arrow);changed=true}if(arrow){const py=sprite.position.y+sprite.scale.x*.3;if(arrow.position.y!==py||arrow.visible!==(state==='alarm'))changed=true;arrow.position.set(sprite.position.x,py,sprite.position.z);arrow.visible=state==='alarm'}}host.dataset.alarmIndicators=String([...arrows.values()].filter(a=>a.visible).length);if(changed)schedule()}
+ if(visit){g.fillStyle='#f8faf5f5';g.beginPath();g.roundRect(2,3,252,58,9);g.fill();g.strokeStyle='#788a7c';g.lineWidth=2;g.stroke();g.fillStyle='#263c32';g.font='600 33px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,128,32,232);return}const bh=tt?84:48,by=tt?6:24;g.fillStyle='#14232be6';g.beginPath();g.roundRect(18,by,220,bh,8);g.fill();g.strokeStyle=tt?'#57c7d488':'#ffffff33';g.lineWidth=1;g.stroke();g.fillStyle=stateColors[state]||'#637781';g.beginPath();g.arc(40,by+24,7,0,7);g.fill();g.fillStyle='#f0f4f5';g.font='600 24px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,140,by+25,180);if(tt){g.fillStyle='#8fe3ee';g.font='600 23px Microsoft YaHei,sans-serif';g.fillText(tt,128,by+62,216)}}
+function setStates(map){if(dead||lost||visit)return;let changed=false;for(const t of ts){const sprite=labels.get(t.ID);if(!sprite)continue;const state=map.get(t.ID)?.State||'unconfigured';const tag=map.get(t.ID)?.Tag,sig=state+'|'+tagText(tag);if(lastStates.get(t.ID)!==sig){lastStates.set(t.ID,sig);paintLabel(sprite.material.map.image,t.Name,state,tag);sprite.material.map.needsUpdate=true;changed=true}let arrow=arrows.get(t.ID);if(state==='alarm'&&!arrow){const size=Math.max(.3,Math.min(3,sprite.scale.x*.22));arrow=new T.Mesh(new T.ConeGeometry(size*.4,size,10),new T.MeshBasicMaterial({color:0xff4c43,depthTest:false}));arrow.rotation.z=Math.PI;arrow.renderOrder=10;scene.add(arrow);arrows.set(t.ID,arrow);changed=true}if(arrow){const py=sprite.position.y+sprite.scale.x*.3;if(arrow.position.y!==py||arrow.visible!==(state==='alarm'))changed=true;arrow.position.set(sprite.position.x,py,sprite.position.z);arrow.visible=state==='alarm'}}host.dataset.alarmIndicators=String([...arrows.values()].filter(a=>a.visible).length);if(changed)schedule()}
 function label(t,h){
  const c=document.createElement('canvas');c.width=256;c.height=96;paintLabel(c,t.Name,'unconfigured',t.DataTag?{Label:t.DataTag.Label,Unit:t.DataTag.Unit,Value:null}:null);
  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false}));const width=panorama?Math.max(unit*.6,Math.min(t.W*unit*.68,Math.max(unit*1.6,t.Flat?9:13))):Math.max(unit*.6,Math.min(t.W*unit*.8,unit*2.1));const tagWidth=visit?width*1.18:width;sprite.scale.set(tagWidth,tagWidth*96/256,1);sprite.position.set(centerX(t),h+width/6,centerZ(t));sprite.renderOrder=9;scene.add(sprite);mark(sprite,t);labels.set(t.ID,sprite)
 }
+ // If the full procedural set cannot fit, keep separate supports; a budget
+ // placeholder should never cause its visible neighbour to lose a shared post.
+ if(jointCount){let stripMeshes=0,stripTriangles=0;for(const t of ts){if(!longArea(t)||t.Model)continue;const l=Math.max(t.W,t.D)*unit,n=Math.min(86,Math.max(2,Math.ceil(l/6)));stripMeshes+=5;stripTriangles+=36*(n+1);if(t.AreaKind==='trestle'){const m=Math.min(172,Math.max(2,Math.ceil(l/3)));stripTriangles+=36+24*(m+1)}else stripTriangles+=144}
+ if(stripMeshes>meshBudget||stripTriangles>triangleBudget){linearJoints.clear();jointCount=0;host.dataset.renderLinearJoints='0';host.dataset.renderLinearJointsBudget='limited'}}
 const objects=ts.map(t=>[t,placeholder(t)]),objectIDs=new Set(ts.map(t=>t.ID)),modelStates=new Map(ts.map(t=>[t.ID,'pending']));
 const initialPriorities=[...new Set(Array.isArray(options.priorityIds)?options.priorityIds.filter(id=>objectIDs.has(id)):[])];
 let prioritySelected=null,queueDirty=true,loaded=0,failed=0,skipped=0,processed=0;const queue=objects.slice(),loadedOrder=[];
@@ -201,16 +246,30 @@ function sortPending(items){
 function setModelState(id,state){modelStates.set(id,state);if(priorityList().includes(id))publishPriority()}
 function publishLoadCounters(){host.dataset.renderModels=String(loaded);host.dataset.renderPlaceholders=String(ts.length-loaded);host.dataset.renderLabels=String(labels.size);host.dataset.renderTriangles=String(budgets.sceneTriangles-triangleBudget);host.dataset.renderPixels=String(budgets.decodedPixels-pixelBudget);host.dataset.renderLoadedIds=JSON.stringify(loadedOrder)}
 publishPriority();
- function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!['lamp','tree','fence','wall','gate','chimney','pool','vehicle','charger','windturbine','solar','solarcarport'].includes(t.AreaKind)).slice(0,budgets.labels))label(t,p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
+ function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!['lamp','tree','fence','wall','gate','chimney','pool','vehicle','charger','windturbine','solar','solarcarport'].includes(t.AreaKind)).slice(0,budgets.labels))label(t,longArea(t)?new T.Box3().setFromObject(p).max.y:p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
  try{const bm=options.baseMap;if(bm&&bm.Asset&&isFactory&&!dead){const btex=await texture(bm.Asset);if(btex&&!dead){const m=new T.Mesh(new T.PlaneGeometry(bm.W*unit,bm.D*unit),new T.MeshBasicMaterial({map:btex,transparent:true,opacity:Math.max(.05,Math.min(1,bm.Opacity||.55)),depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set((bm.X+bm.W/2)*unit,.02,(bm.Z+bm.D/2)*unit);m.renderOrder=1;scene.add(m);schedule()}}}catch{}
  while(queue.length){if(processed++%4===0)await new Promise(resolve=>setTimeout(resolve,0));if(dead||lost)return;if(queueDirty){const ordered=sortPending(queue);queue.splice(0,queue.length,...ordered);queueDirty=false}const [t,p]=queue.shift();setModelState(t.ID,'loading');
   if(t.Texture&&p.material){try{const tex=await texture(t.Texture);if(tex&&!dead){p.material.map=tex;p.material.color.set('#ffffff');p.material.needsUpdate=true}}catch{failed++}}
-  const key=t.Flat||['fence','wall','gate','lamp','tree','pool','chimney','solar','solarcarport','windturbine','coolingtower','wastewater','substation','firepool','piperack','trestle','silos','charger'].includes(t.AreaKind)?'':t.Model|| (!visit&&isFactory&&t.Kind!=='equipment'?'builtin:factorybuilding':'');if(key){if(loaded>=budgets.models){skipped++;setModelState(t.ID,'model_budget');continue}try{const base=await model(key);if(dead||lost)return;const cost=geometryCost(base);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){skipped++;setModelState(t.ID,'geometry_budget');continue}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;const original=new T.Box3().setFromObject(base).getSize(new T.Vector3());if(Number.isFinite(original.x+original.y+original.z)&&original.x>=0&&original.y>=0&&original.z>=0&&Math.max(original.x,original.y,original.z)>0){dimensions.set(t.ID,[original.x,original.z,original.y]);options.onGeometry?.(t.ID,dimensions.get(t.ID))}
-    const group=base.clone(true);
-    group.rotation.y=t.Rotation*Math.PI/180;group.updateMatrixWorld(true);const box=new T.Box3().setFromObject(group);const sz=box.getSize(new T.Vector3()),ct=box.getCenter(new T.Vector3());if(!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=0)throw new Error('模型包围盒无效');
-    const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const factor=(t.NativeModel?1:k)*(t.ModelScale||1);group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+(t.ModelY||0),centerZ(t)-ct.z*factor);
+  const key=t.Model||(t.Flat||['fence','wall','gate','lamp','tree','pool','chimney','solar','solarcarport','windturbine','coolingtower','wastewater','substation','firepool','piperack','trestle','silos','charger'].includes(t.AreaKind)?'':(!visit&&isFactory&&t.Kind!=='equipment'?'builtin:factorybuilding':''));if(key){if(loaded>=budgets.models){skipped++;setModelState(t.ID,'model_budget');continue}try{const base=await model(key);if(dead||lost)return;const cost=geometryCost(base);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){skipped++;setModelState(t.ID,'geometry_budget');continue}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;const original=new T.Box3().setFromObject(base).getSize(new T.Vector3());if(Number.isFinite(original.x+original.y+original.z)&&original.x>=0&&original.y>=0&&original.z>=0&&Math.max(original.x,original.y,original.z)>0){dimensions.set(t.ID,[original.x,original.z,original.y]);options.onGeometry?.(t.ID,dimensions.get(t.ID))}
+    let group=base.clone(true),renderedHeight;
+    if(longArea(t)){
+      // Design-display fit only: align the model's longer local horizontal axis with the strip,
+      // scale local X/Z independently, then rotate the whole result about the configured centre.
+      // Width controls vertical proportions, not stretch along the bridge; original GLB metres stay in dimensions().
+      const aligned=new T.Group();aligned.add(group);
+      if((original.x>=original.z)!==(t.W>=t.D))aligned.rotation.y=Math.PI/2;
+      aligned.updateMatrixWorld(true);const b=new T.Box3().setFromObject(aligned),sz=b.getSize(new T.Vector3()),ct=b.getCenter(new T.Vector3());
+      if(!Number.isFinite(sz.x+sz.y+sz.z)||sz.x<.0001||sz.z<.0001)throw Error('Invalid strip model bounds');
+      const sx=t.W*unit/sz.x,szFactor=t.D*unit/sz.z,short=Math.min(t.W,t.D)*unit;
+      const widthFactor=t.W>=t.D?szFactor:sx,sy=Math.min(widthFactor,Math.max(3,Math.min(30,short*2))/Math.max(.001,sz.y))*(t.ModelScale||1);
+      const fitted=new T.Group();fitted.add(aligned);aligned.position.set(-ct.x,-b.min.y,-ct.z);fitted.scale.set(sx,sy,szFactor);
+      group=new T.Group();group.add(fitted);group.rotation.y=t.Rotation*Math.PI/180;group.position.set(centerX(t),t.ModelY||0,centerZ(t));renderedHeight=sz.y*sy+(t.ModelY||0);
+    }else{
+      group.rotation.y=t.Rotation*Math.PI/180;group.updateMatrixWorld(true);const box=new T.Box3().setFromObject(group);const sz=box.getSize(new T.Vector3()),ct=box.getCenter(new T.Vector3());if(!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=0)throw Error('Invalid model bounds');
+      const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const factor=(t.NativeModel?1:k)*(t.ModelScale||1);group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+(t.ModelY||0),centerZ(t)-ct.z*factor);renderedHeight=sz.y*factor+(t.ModelY||0);
+    }
     if((t.Texture&&p.material.map)||t.CustomMaterial){group.traverse(o=>{if(o.isMesh){const change=m=>{const c=m.clone();if(t.Texture&&p.material.map){c.map=p.material.map;c.color?.set('#ffffff')}if(t.CustomMaterial){if('roughness' in c)c.roughness=t.Roughness;if('metalness' in c)c.metalness=t.Metalness}c.needsUpdate=true;materials.add(c);return c};o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)}})}
-    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,sz.y*factor+(t.ModelY||0)+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,sz.y*factor+(t.ModelY||0));if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
+    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
   }catch{failed++;setModelState(t.ID,'asset_budget_or_invalid')}}else{setModelState(t.ID,'no_model')}
  }if(!dead&&!lost){publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<ts.length))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<ts.length?' · 标签 '+labels.size+'/'+ts.length+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(panorama&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
  let partRows=[],partHelper=null,alarmHelpers=[];
@@ -218,7 +277,7 @@ publishPriority();
  function removeHelper(h){if(h){scene.remove(h);h.geometry.dispose();h.material.dispose()}}
  function partMatch(a,b){return String(a||'').toLowerCase()===String(b||'').toLowerCase()||String(a||'').replace(/^[a-z]+\d+_/i,'').toLowerCase()===String(b||'').replace(/^[a-z]+\d+_/i,'').toLowerCase()}
  function selectPart(name){removeHelper(partHelper);partHelper=null;const p=partRows.find(x=>partMatch(x.name,name));if(p){partHelper=new T.BoxHelper(p.node,0x56d2c5);scene.add(partHelper)}schedule()}
- function setPartAlarms(names){alarmHelpers.forEach(removeHelper);alarmHelpers=[];if(detailView&&options.demo)for(const p of partRows.filter(x=>names.some(n=>partMatch(x.name,n))).slice(0,64)){const h=new T.BoxHelper(p.node,0xf45145);scene.add(h);alarmHelpers.push(h)}host.dataset.partAlarmIndicators=String(alarmHelpers.length);schedule()}
+ function setPartAlarms(names){alarmHelpers.forEach(removeHelper);alarmHelpers=[];if(detailView&&!visit)for(const p of partRows.filter(x=>names.some(n=>partMatch(x.name,n))).slice(0,64)){const h=new T.BoxHelper(p.node,0xf45145);scene.add(h);alarmHelpers.push(h)}host.dataset.partAlarmIndicators=String(alarmHelpers.length);schedule()}
  function explode(value){if(!detailView)return;const v=Math.max(0,Math.min(1,Number(value)||0));for(const p of partRows)p.node.position.copy(p.origin).addScaledVector(p.delta,v);scene.updateMatrixWorld(true);partHelper?.update();alarmHelpers.forEach(h=>h.update());host.dataset.explode=String(v);schedule()}
  let start=null,rightStart=null,highlight=null,selectedID=null,focusedID=null;const pointers=new Set();
  function selectTile(id){selectedID=id;if(id)prioritize(id);if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose();highlight=null}const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(body&&!visit&&!detailView){highlight=new T.BoxHelper(body,0x83d8ce);scene.add(highlight)}schedule()}

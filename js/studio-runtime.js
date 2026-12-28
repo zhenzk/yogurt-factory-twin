@@ -7,6 +7,8 @@ function client(auth){
  return{load:(id,signal)=>get(base(id),signal),status:(id,signal)=>get(base(id)+'/status',signal),points:(id,tile,version,signal)=>get(base(id)+'/points?tile='+encodeURIComponent(tile)+'&version='+encodeURIComponent(version),signal),summary:(id,workshop,version,signal)=>get(base(id)+'/summary?workshop='+encodeURIComponent(workshop||'')+'&version='+encodeURIComponent(version),signal)}
 }
 const names={normal:'模拟在线',alarm:'模拟告警',offline:'模拟离线',stale:'模拟陈旧',unconnected:'未连接',unconfigured:'未组态',unconfirmed:'数据待确认'};
+const productionNames={normal:'在线',alarm:'告警',offline:'离线',stale:'陈旧',unconnected:'未接入',unconfigured:'未组态',unconfirmed:'数据待确认'};
+const qualityNames={online:'在线',stale:'陈旧',offline:'离线',unconnected:'未接入'};
 const colors={normal:'#8ac9ae',alarm:'#f47364',offline:'#82919a',stale:'#edbe73',unconnected:'#9aa6ab',unconfigured:'#637781',unconfirmed:'#82919a'};
 const priority={alarm:5,offline:4,stale:3,normal:2,unconnected:1,unconfigured:0};
 function simulation(tile,now=Date.now()){
@@ -20,4 +22,4 @@ function computeTag(t,readings){if(!t.DataTag||!t.DataTag.PointIDs?.length)retur
 function summary(tiles,includeChildren){return tiles.map(t=>{const own=simulation(t),state=own.State;let readings=[...own.Readings];if(includeChildren)for(const d of t.Devices||[]){const x=simulation(d);readings.push(...x.Readings);state.PointCount+=x.State.PointCount;state.AlarmCount+=x.State.AlarmCount;if(priority[x.State.State]>priority[state.State]){state.State=x.State.State;state.Mode=x.State.Mode}}state.Tag=computeTag(t,readings);return state})}
 function pending(tile){const points=tile.Points||[];return {State:{TileID:tile.ID,State:points.length?'unconnected':'unconfigured',Mode:'production',At:'',PointCount:points.length,AlarmCount:0},Readings:points.map(p=>({ID:p.ID,Name:p.Name,Unit:p.Unit,Source:p.Source==='simulate'?'unconnected':p.Source,Quality:'未接入',Value:null,At:'',Alarm:false}))}}
 function pendingSummary(tiles,includeChildren){return tiles.map(t=>{const s=pending(t).State;if(includeChildren)for(const d of t.Devices||[])s.PointCount+=(d.Points||[]).length;if(s.PointCount)s.State='unconnected';s.Tag=computeTag(t,[]);return s})}
-window.StudioRuntime={client,pending,pendingSummary,preview:(points,now,profile)=>simulation({...profile,Points:points},now).Readings,summary,names,colors};})();
+window.StudioRuntime={client,pending,pendingSummary,preview:(points,now,profile)=>simulation({...profile,Points:points},now).Readings,summary,names,productionNames,qualityNames,colors};})();

@@ -51,13 +51,16 @@ type StudioTile struct {
 	SimMode                                  string
 	SimCycleSec, SimSeed                     int
 	LegacyDeviceID                           string             `json:",omitempty"`
+	PositionOffsetX, PositionOffsetZ         float64            `json:",omitempty"`
 	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
 	NativeModel                              bool               `json:",omitempty"`
+	LocalBounds                              bool               `json:",omitempty"`
 	Flat                                     bool               `json:",omitempty"`
 	AreaKind                                 string             `json:",omitempty"`
 	DataTag                                  *StudioDataTag     `json:",omitempty"`
 	Connections                              []StudioConnection `json:",omitempty"`
 }
+
 // StudioBaseMap is a reference image (plan/aerial photo) under the 2D
 // factory layout for tracing. X/Z/W/D are in grid cells. Locked prevents
 // accidental moves while tracing; ShowOnScreen also renders it as a ground
@@ -243,14 +246,30 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			if !studioName(t.Name, 80) || !studioColorPattern.MatchString(t.Color) {
 				return errors.New("对象名称或颜色无效")
 			}
-			if t.X < -100000 || t.X > 100000 || t.Z < -100000 || t.Z > 100000 || t.W < 1 || t.W > 64 || t.D < 1 || t.D > 64 {
+			if t.X < -100000 || t.X > 100000 || t.Z < -100000 || t.Z > 100000 || !studioTileDimensionsValid(t, func() float64 {
+				if ws {
+					return f.CellSize
+				}
+				return 1
+			}()) {
 				return errors.New("对象坐标或占地越界")
 			}
-			if !ws && parentW > 0 && (t.X < 0 || t.Z < 0 || t.X+t.W > parentW || t.Z+t.D > parentD) {
+			if !ws && parentW > 0 && !studioInsideLocalBounds(t, parentW, parentD) {
 				return fmt.Errorf("设备 %s 超出车间范围，请拖回车间内", t.Name)
 			}
 			if t.Rotation < 0 || t.Rotation > 359 {
 				return errors.New("旋转须为 0–359°")
+			}
+			if math.IsNaN(t.PositionOffsetX+t.PositionOffsetZ) || math.Abs(t.PositionOffsetX) > .5 || math.Abs(t.PositionOffsetZ) > .5 {
+				return errors.New("精确位置偏移无效")
+			}
+			ax, az := float64(t.X)+t.PositionOffsetX, float64(t.Z)+t.PositionOffsetZ
+			if studioIsLinear(t) {
+				ax += t.CenterOffsetX
+				az += t.CenterOffsetZ
+			}
+			if math.Abs(ax) > 100000 || math.Abs(az) > 100000 {
+				return errors.New("精确坐标越界")
 			}
 			if math.IsNaN(t.CenterOffsetX+t.CenterOffsetZ) || math.Abs(t.CenterOffsetX) > .5 || math.Abs(t.CenterOffsetZ) > .5 || (t.LegacyDeviceID != "" && !studioIDPattern.MatchString(t.LegacyDeviceID)) || (t.NativeModel && t.Kind != "equipment") {
 				return errors.New("原模型中心偏移或原设备编号无效")
@@ -300,7 +319,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 			for j := 0; j < i; j++ {
 				u := tiles[j]
-				if t.X < u.X+u.W && u.X < t.X+t.W && t.Z < u.Z+u.D && u.Z < t.Z+t.D && !studioOverlapAllowed(t, u) {
+				if studioFootprintsOverlap(t, u) && !studioOverlapAllowed(t, u) {
 					return fmt.Errorf("%s 与 %s 占地重叠", t.Name, u.Name)
 				}
 			}
@@ -311,7 +330,11 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 				return errors.New("设备网格不能嵌套车间")
 			}
 			if ws && t.Kind != "equipment" {
-				if e := check(t.Devices, false, int(float64(t.W)*f.CellSize), int(float64(t.D)*f.CellSize)); e != nil {
+				pw, pd := 0, 0
+				if t.LocalBounds {
+					pw, pd = int(float64(t.W)*f.CellSize), int(float64(t.D)*f.CellSize)
+				}
+				if e := check(t.Devices, false, pw, pd); e != nil {
 					return e
 				}
 			} else if len(t.Devices) > 0 {
@@ -364,6 +387,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	case p == "onboarding" || strings.HasPrefix(p, "onboarding/"):
 		s.studioOnboardingRoute(w, r, p)
+		return
+	case p == "mqtt" || strings.HasPrefix(p, "mqtt/"):
+		s.studioMQTTRoute(w, r, p)
 		return
 	case strings.HasPrefix(p, "scene-ai/"):
 		s.studioSceneAIRoute(w, r, p)

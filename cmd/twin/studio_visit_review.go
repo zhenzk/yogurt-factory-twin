@@ -28,10 +28,10 @@ func visitDiff(a, b studioVisitIndexed) (r []string) {
 	if x.Name != y.Name {
 		r = append(r, "对象名称变化")
 	}
-	if a.Parent != b.Parent || a.Kind != b.Kind {
+	if a.Parent != b.Parent || a.Kind != b.Kind || x.AreaKind != y.AreaKind || x.Flat != y.Flat {
 		r = append(r, "所属区域或类型变化")
 	}
-	if x.X != y.X || x.Z != y.Z || x.W != y.W || x.D != y.D || x.Rotation != y.Rotation || x.ModelScale != y.ModelScale || x.ModelY != y.ModelY {
+	if x.X != y.X || x.Z != y.Z || x.W != y.W || x.D != y.D || x.Rotation != y.Rotation || x.ModelScale != y.ModelScale || x.ModelY != y.ModelY || x.CenterOffsetX != y.CenterOffsetX || x.CenterOffsetZ != y.CenterOffsetZ || x.PositionOffsetX != y.PositionOffsetX || x.PositionOffsetZ != y.PositionOffsetZ {
 		r = append(r, "位置、尺寸或姿态变化")
 	}
 	if x.Model != y.Model {

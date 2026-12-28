@@ -50,7 +50,7 @@ func (s *Server) studioSample(t StudioTile, now time.Time) StudioSample {
 		}
 		return simulateStudioTile(t, now)
 	}
-	return productionStudioTile(t)
+	return s.productionMQTTTile(t)
 }
 func (s *Server) studioSummary(f StudioFactory, workshop string, now time.Time) ([]StudioState, bool) {
 	if s.studioDemo {
@@ -74,21 +74,32 @@ func (s *Server) studioSummary(f StudioFactory, workshop string, now time.Time) 
 				continue
 			}
 			for _, d := range w.Devices {
-				states = append(states, productionStudioTile(d).State)
+				states = append(states, s.productionMQTTTile(d).State)
 			}
 			return states, true
 		}
 		return nil, false
 	}
 	for _, w := range f.Workshops {
-		state := productionStudioTile(w).State
+		own := s.productionMQTTTile(w)
+		state := own.State
+		readings := append([]StudioReading{}, own.Readings...)
+		latest, _ := time.Parse(time.RFC3339Nano, state.At)
 		for _, d := range w.Devices {
-			state.PointCount += len(d.Points)
+			ds := s.productionMQTTTile(d)
+			st := ds.State
+			readings = append(readings, ds.Readings...)
+			state.PointCount += st.PointCount
+			state.AlarmCount += st.AlarmCount
+			if statePriority(st.State) > statePriority(state.State) {
+				state.State = st.State
+			}
+			if tm, e := time.Parse(time.RFC3339Nano, st.At); e == nil && tm.After(latest) {
+				latest = tm
+			}
 		}
-		if state.PointCount > 0 {
-			state.State = "unconnected"
-		}
-		state.Tag = computeStudioTag(w, nil)
+		state.At = mqttTime(latest)
+		state.Tag = computeStudioTag(w, readings)
 		states = append(states, state)
 	}
 	return states, true

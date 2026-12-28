@@ -7,11 +7,11 @@ services:
     name: yogurt-factory-twin
     runtime: go
     plan: free
-    buildCommand: "for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
+    buildCommand: "for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && GOTOOLCHAIN=auto go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
     startCommand: "./twin --host 0.0.0.0"
     healthCheckPath: /api/health
     envVars:
       - key: GO_VERSION
-        value: "1.23.4"
+        value: "1.24.4"
       - key: TWIN_STUDIO_MODE
         value: "demo"

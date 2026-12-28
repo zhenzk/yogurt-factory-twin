@@ -45,19 +45,28 @@ type portableTile struct {
 	CustomMaterial                           bool
 	// V2 carries editable positioning and the within-workshop design graph.
 	// Do not carry source object/device names as private IDs or any point metadata.
-	NativeModel   bool                 `json:",omitempty"`
-	CenterOffsetX float64              `json:",omitempty"`
-	CenterOffsetZ float64              `json:",omitempty"`
-	Connections   []portableConnection `json:",omitempty"`
-	Flat          bool                 `json:",omitempty"`
-	AreaKind      string               `json:",omitempty"`
+	NativeModel     bool                 `json:",omitempty"`
+	PositionOffsetX float64              `json:",omitempty"`
+	PositionOffsetZ float64              `json:",omitempty"`
+	CenterOffsetX   float64              `json:",omitempty"`
+	CenterOffsetZ   float64              `json:",omitempty"`
+	Connections     []portableConnection `json:",omitempty"`
+	Flat            bool                 `json:",omitempty"`
+	LocalBounds     bool                 `json:",omitempty"`
+	AreaKind        string               `json:",omitempty"`
 }
 type portableConnection struct{ From, To, Kind string }
+type portableBaseMap struct {
+	Asset                string
+	X, Z, W, D, Opacity  float64
+	Locked, ShowOnScreen bool
+}
 type portableFactory struct {
 	Name, Description, GroundColor, GroundTexture string
 	CellSize                                      float64
 	Workshops                                     []portableTile
 	Connections                                   []portableConnection `json:",omitempty"`
+	BaseMap                                       *portableBaseMap     `json:",omitempty"`
 }
 type portableVisitStop struct {
 	Key, Name, Purpose, Intro, Photo string
@@ -111,7 +120,7 @@ type portableResult struct {
 func portableSHA(data []byte) string { h := sha256.Sum256(data); return hex.EncodeToString(h[:]) }
 func portableWarnings() []string {
 	return []string{
-		"仅复制草稿布局、模型、贴图、照片和导览草稿；不包含点位、连接配置、凭据、部署信息、审批和历史发布。",
+		"仅复制草稿布局、模型、贴图、底图和导览草稿；不包含点位、数据标签点位绑定、连接配置、凭据、部署信息、审批和历史发布。",
 		"模型/图片为原始完整文件，名称及介绍是用户填写的文案。分享前请人工审查内容及使用授权；包摘要不代表来源真实性。",
 		"导入为新工厂且不自动发布业务或访客页面；现场资料和实际数据仍需独立核验。"}
 }
@@ -181,7 +190,7 @@ func portableAssetBytesOK(a portableAsset, b []byte) error {
 // value from silently becoming a zero value in Go. No generic metadata bags.
 var portableKeys = func() map[string]bool {
 	keys := map[string]bool{}
-	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ Connections From To") {
+	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ PositionOffsetX PositionOffsetZ Connections From To Flat AreaKind LocalBounds BaseMap Asset Opacity Locked ShowOnScreen") {
 		keys[k] = true
 	}
 	return keys
@@ -258,14 +267,14 @@ func portableScanJSONVersioned(raw []byte, geometry bool) error {
 }
 func portableGeometryKey(key string) bool {
 	switch key {
-	case "Connections", "From", "To", "NativeModel", "CenterOffsetX", "CenterOffsetZ":
+	case "Connections", "From", "To", "NativeModel", "CenterOffsetX", "CenterOffsetZ", "PositionOffsetX", "PositionOffsetZ", "Flat", "AreaKind", "LocalBounds", "BaseMap", "Asset", "Opacity", "Locked", "ShowOnScreen":
 		return true
 	}
 	return false
 }
 func portableSupportsVersion(v int) bool { return v == portableVersion || v == portableGeometryVersion }
 func portableUsesGeometry(t portableTile) bool {
-	if t.NativeModel || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || len(t.Connections) > 0 {
+	if t.NativeModel || t.Flat || t.AreaKind != "" || t.LocalBounds || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || t.PositionOffsetX != 0 || t.PositionOffsetZ != 0 || len(t.Connections) > 0 {
 		return true
 	}
 	for _, child := range t.Devices {
@@ -276,7 +285,7 @@ func portableUsesGeometry(t portableTile) bool {
 	return false
 }
 func portableTileVersion(t StudioTile) int {
-	if t.NativeModel || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || len(t.Connections) > 0 {
+	if t.NativeModel || t.Flat || t.AreaKind != "" || t.LocalBounds || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || t.PositionOffsetX != 0 || t.PositionOffsetZ != 0 || len(t.Connections) > 0 {
 		return portableGeometryVersion
 	}
 	for _, child := range t.Devices {
@@ -287,7 +296,7 @@ func portableTileVersion(t StudioTile) int {
 	return portableVersion
 }
 func portableFactoryVersion(f StudioFactory) int {
-	if len(f.Connections) > 0 {
+	if len(f.Connections) > 0 || f.BaseMap != nil {
 		return portableGeometryVersion
 	}
 	for _, t := range f.Workshops {
@@ -336,6 +345,12 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 	if !portableTextOK(f.Name, 80, true) || !portableTextOK(f.Description, 1000, false) {
 		return f, nil, errors.New("工厂名称或说明无效")
 	}
+	if b := m.Factory.BaseMap; b != nil {
+		if assetIDs[b.Asset] == "" {
+			return f, nil, errors.New("底图资源引用无效")
+		}
+		f.BaseMap = &StudioBaseMap{Asset: assetIDs[b.Asset], X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen}
+	}
 	if m.Factory.GroundTexture != "" && f.GroundTexture == "" {
 		return f, nil, errors.New("地面贴图项目包引用无效")
 	}
@@ -348,7 +363,7 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 		if t.Model != "" && assetIDs[t.Model] == "" || t.Texture != "" && assetIDs[t.Texture] == "" {
 			return StudioTile{}, errors.New("对象模型或贴图项目包引用无效")
 		}
-		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, Devices: []StudioTile{}, Points: []StudioPoint{}}
+		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Devices: []StudioTile{}, Points: []StudioPoint{}}
 		for _, d := range t.Devices {
 			child, e := tile(d)
 			if e != nil {
@@ -448,8 +463,11 @@ func portableValidateManifest(m portableManifest) error {
 	if !use(m.Factory.GroundTexture, "texture") {
 		return errors.New("地面贴图引用无效")
 	}
+	if m.Factory.BaseMap != nil && !use(m.Factory.BaseMap.Asset, "texture") {
+		return errors.New("底图引用无效")
+	}
 	if m.PackageVersion == portableVersion {
-		if len(m.Factory.Connections) > 0 {
+		if len(m.Factory.Connections) > 0 || m.Factory.BaseMap != nil {
 			return errors.New("版本1不能包含厂区连接")
 		}
 		for _, t := range m.Factory.Workshops {

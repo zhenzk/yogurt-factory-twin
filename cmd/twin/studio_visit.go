@@ -62,6 +62,10 @@ type studioVisitTile struct {
 	Devices                                  []studioVisitTile
 	ModelScale, ModelY, Roughness, Metalness float64
 	CustomMaterial                           bool
+	AreaKind                                 string  `json:",omitempty"`
+	Flat                                     bool    `json:",omitempty"`
+	PositionOffsetX, PositionOffsetZ         float64 `json:",omitempty"`
+	CenterOffsetX, CenterOffsetZ             float64 `json:",omitempty"`
 }
 type studioVisitFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
@@ -219,7 +223,11 @@ func visitValidate(c StudioVisitConfig, f StudioFactory, complete bool) error {
 	return nil
 }
 func visitMakeTile(t StudioTile, name, kind string) studioVisitTile {
-	return studioVisitTile{ID: t.ID, Name: name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation,
+	var ox, oz float64
+	if studioIsLinear(t) {
+		ox, oz = t.CenterOffsetX, t.CenterOffsetZ
+	}
+	return studioVisitTile{ID: t.ID, Name: name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, AreaKind: t.AreaKind, Flat: t.Flat, CenterOffsetX: ox, CenterOffsetZ: oz, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ,
 		Color: t.Color, Model: t.Model, Texture: t.Texture, Devices: []studioVisitTile{}, ModelScale: t.ModelScale,
 		ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial}
 }
@@ -281,7 +289,7 @@ func (s *Server) visitProject(q studioRowQuery, f StudioFactory, c StudioVisitCo
 	}
 	addTile := func(t StudioTile, name, kind string) (studioVisitTile, error) {
 		z := visitMakeTile(t, name, kind)
-		if z.Model == "" && kind == "workshop" {
+		if z.Model == "" && kind == "workshop" && !studioUsesProceduralArea(t) {
 			z.Model = "builtin:factorybuilding"
 		}
 		if e := add(z.Model, "model"); e != nil {

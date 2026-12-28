@@ -17,6 +17,7 @@ type StudioTemplate struct {
 	WidthMeters, DepthMeters                           float64
 	Tile                                               StudioTile
 	Available                                          bool
+	Area                                               bool `json:",omitempty"`
 }
 
 func (s *Server) initStudioTemplates() error {
@@ -73,6 +74,50 @@ func (s *Server) templateAvailable(t StudioTemplate) bool {
 	}
 	return t.Tile.Texture == "" || s.studioAssetKind(t.Tile.Texture) == "texture"
 }
+
+// studioAreaTemplateType constrains reusable user-uploaded areas to actual 3D
+// building or linear infrastructure geometry. Other legacy scene kinds are not
+// implicitly allowed in this library.
+func studioAreaTemplateType(kind string) (building, linear bool) {
+	switch kind {
+	case "workshop", "energy", "warehouse", "coldstore", "office":
+		return true, false
+	case "piperack", "trestle", "road", "fence", "wall", "gate":
+		return false, true
+	}
+	return false, false
+}
+func validateStudioAreaTemplate(t StudioTemplate) error {
+	b, l := studioAreaTemplateType(t.Tile.AreaKind)
+	if t.Tile.Kind != "workshop" || (!b && !l) {
+		return errors.New("请选择有效的区域模板类型")
+	}
+	if len(t.Tile.Devices) > 0 || len(t.Tile.Points) > 0 || len(t.Tile.Connections) > 0 || t.Tile.DataTag != nil || t.Tile.Flat || t.Tile.LegacyDeviceID != "" || t.Tile.NativeModel || t.Tile.SimMode != "" || t.Tile.SimCycleSec != 0 || t.Tile.SimSeed != 0 {
+		return errors.New("区域模板只含三维几何，不得包含设备、点位、连接、旧设备标识、数据标签或模拟配置")
+	}
+	if t.Tile.LocalBounds && !b {
+		return errors.New("仅建筑区域可启用车间内部边界")
+	}
+	if l && (math.Max(t.WidthMeters, t.DepthMeters) > 512 || math.Min(t.WidthMeters, t.DepthMeters) > 64) {
+		return errors.New("线性区域模板最长512米、横向最宽64米")
+	}
+	return nil
+}
+
+// Uploaded and built-in area assets are actual locally validated GLB bytes.
+// Check stored metadata before materializing BLOB; studioSlots bounds heavy work.
+func (s *Server) studioAreaTemplateModelValid(id string) bool {
+	if s.studioAssetKindBuiltin(id) {
+		_, mime, body, e := s.portableBuiltinBytes(id)
+		return e == nil && mime == "model/gltf-binary" && s.studioAssetQuality(id, body) == nil
+	}
+	var body []byte
+	var size int
+	if e := s.db.QueryRow("SELECT size,body FROM studio_assets WHERE id=? AND kind='model' AND mime='model/gltf-binary' AND size BETWEEN 20 AND ? AND length(body)=size", id, studioMaxAsset).Scan(&size, &body); e != nil || len(body) != size {
+		return false
+	}
+	return s.studioAssetQuality(id, body) == nil
+}
 func (s *Server) studioTemplateRoute(w http.ResponseWriter, r *http.Request) {
 	if e := studioWriteAccess(r); e != nil {
 		deny(w, e)
@@ -128,19 +173,44 @@ func (s *Server) studioTemplateRoute(w http.ResponseWriter, r *http.Request) {
 			errJSON(w, 400, "名称、分类、型号、说明或标准尺寸无效")
 			return
 		}
-		if len(t.Tile.Devices) > 0 || t.Tile.Kind == "workshop" {
-			errJSON(w, 400, "仅可保存单个设备为模板")
+		if t.Area && isRender() {
+			errJSON(w, 403, "Public demo uses built-in areas only")
+			return
+		}
+		if t.Area {
+			if e := validateStudioAreaTemplate(t); e != nil {
+				errJSON(w, 400, e.Error())
+				return
+			}
+		} else if len(t.Tile.Devices) > 0 || t.Tile.Kind == "workshop" {
+			errJSON(w, 400, "仅可保存单个设备为模板；区域请使用区域模板")
 			return
 		}
 		if !s.templateAvailable(t) {
 			errJSON(w, 400, "请选择存在的 GLB 模型和贴图")
 			return
 		}
+		if t.Area {
+			select {
+			case studioSlots <- struct{}{}:
+			default:
+				errJSON(w, 429, "模型校验繁忙，请稍后重试")
+				return
+			}
+			valid := s.studioAreaTemplateModelValid(t.Tile.Model)
+			<-studioSlots
+			if !valid {
+				errJSON(w, 422, "区域模板的 GLB 模型未通过安全校验，请重新上传或选择有效模型")
+				return
+			}
+		}
 		t.ID = ""
 		t.Origin = "custom"
 		t.Available = true
 		t.Tile.ID = "prototype"
-		t.Tile.Kind = "equipment"
+		if !t.Area {
+			t.Tile.Kind = "equipment"
+		}
 		t.Tile.X = 0
 		t.Tile.Z = 0
 		t.Tile.Name = t.Name

@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const {$,make,notify,request,json,editorURL,runtimeURL,bindToken,startHealth,imageFor,copy}=StudioUI;
-let demo=false,projects=[],isAdmin=false,pageNo=0,projectEpoch=0,exampleEpoch=0,assetList=[],templates=[],activeSection='example',sectionLoaded=new Set();
+let demo=false,publicSharedDemo=false,acquisitionBlocked=true,projects=[],isAdmin=false,pageNo=0,projectEpoch=0,exampleEpoch=0,assetList=[],templates=[],activeSection='example',sectionLoaded=new Set();
 const exampleID='sample-legacy-yogurt',systemExamples=new Set([exampleID,'sample-dairy-20261227000000000000000000000001']);
 const sectionNames={example:'示例工厂',projects:'工厂列表',new:'新建工厂',settings:'设置',templates:'设备模板',assets:'模型资产',ai:'AI 建模',sources:'数据源',ops:'平台运维'};
 const privateSections=['templates','assets','ai','sources','ops'];
@@ -21,7 +21,7 @@ async function hydrate(cards,epoch){
  let index=0;async function worker(){while(index<cards.length&&epoch===projectEpoch){const {item,thumb,detail,status,visit}=cards[index++],v=item.ActiveVersion||item.Version||0;try{
  const data=isAdmin?await request('/api/studio/factories/'+item.ID):(await request('/api/studio/runtime/'+item.ID)).Factory;if(epoch!==projectEpoch)return;
  thumb.replaceChildren(miniMap(data));const ts=data.Workshops||[],wc=ts.filter(t=>t.Kind!=='equipment').length,dc=ts.filter(t=>t.Kind==='equipment').length+ts.reduce((n,t)=>n+(t.Devices?.length||0),0);
- detail.textContent=wc+' 个车间 · '+dc+' 台设计设备';if(v){if(demo){const st=await request('/api/studio/runtime/'+item.ID+'/summary?version='+v);if(epoch===projectEpoch)status.textContent='模拟状态：'+statusText(st.States||[])}else status.textContent='数据待接入 · 暂无运行数据'}else status.textContent='尚未发布，无运行状态'
+ detail.textContent=wc+' 个车间 · '+dc+' 台设计设备';if(v){try{const st=await request('/api/studio/runtime/'+item.ID+'/summary?version='+v),ss=st.States||[];if(epoch===projectEpoch)status.textContent=demo?'模拟状态：'+statusText(ss):ss.some(x=>['normal','alarm','offline','stale'].includes(x.State))?'采集状态：'+statusText(ss):'数据待接入 · 暂无运行数据'}catch(e){if(epoch===projectEpoch)status.textContent='数据状态待确认'}}else status.textContent='尚未发布，无运行状态'
  }catch(e){if(epoch===projectEpoch){detail.textContent='布局暂不可读';status.textContent='状态待确认'}}}}
  await Promise.all(Array.from({length:Math.min(3,cards.length)},worker))
 }
@@ -29,7 +29,7 @@ function renderProjects(){const epoch=++projectEpoch,host=$('factories'),query=$
  host.replaceChildren();$('projectCount').textContent=all.length+' 项';$('projectPager').hidden=all.length<=12;$('projectPrev').disabled=pageNo===0;$('projectNext').disabled=pageNo>=max;$('projectPage').textContent=(pageNo+1)+' / '+(max+1);
  if(!subset.length){const box=make('div',null,'empty-state project-empty');box.append(make('strong',query?'未找到匹配项目':isAdmin?'从第一个工厂项目开始':'暂无已发布工厂'),make('p',query?'请更换搜索词。':isAdmin?'创建厂区、布置车间与设备，再发布为独立运行版本。':'由管理员发布后，已发布项目会出现在这里。','muted'));if(isAdmin&&!query){const b=make('button','＋ 新建工厂','primary');b.onclick=openCreate;box.append(b)}host.append(box);return}
  const queue=[];for(const item of subset){const card=make('article',null,'project-card'),v=item.ActiveVersion||item.Version||0,thumb=make('div',null,'project-thumb skeleton-thumb'),version=make('div',null,'project-title');
- version.append(make('h3',item.Name),badge(v?'运行中':'未发布',v?'runtime':'draft'));if(String(item.ID).startsWith('sample-'))version.append(badge('示意样板 · 非实际工厂','draft'));const detail=make('p','正在读取布局…','muted'),status=make('p',v?(demo?'正在读取模拟状态…':'数据待接入 · 暂无运行数据'):'尚未发布，无运行状态','tiny');
+ version.append(make('h3',item.Name),badge(v?'运行中':'未发布',v?'runtime':'draft'));if(String(item.ID).startsWith('sample-'))version.append(badge('示意样板 · 非实际工厂','draft'));const detail=make('p','正在读取布局…','muted'),status=make('p',v?(demo?'正在读取模拟状态…':'正在读取数据状态…'):'尚未发布，无运行状态','tiny');
  const info=make('div',null,'project-body'),visit=badge(item.VisitState==='open'?'访客已开放':item.VisitState==='review'?'访客待重新审查':'访客未开放',item.VisitState==='open'?'runtime':item.VisitState==='review'?'draft':'neutral');info.append(version,detail,status);if(isAdmin){info.append(visit);info.append(make("small",StudioAccounts.label(item),"tiny creator-info"))}{const t=Date.parse(item.UpdatedAt||'');if(Number.isFinite(t))info.append(make('small','更新：'+new Date(t).toLocaleString(),'tiny'))};
  const buttons=make('div',null,'card-actions');if(isAdmin){const guide=make('button','继续建厂');guide.type='button';guide.onclick=()=>StudioOnboarding.open(item.ID);const exportBtn=make('button','导出项目包');exportBtn.type='button';exportBtn.className='portable-export-button';exportBtn.onclick=()=>StudioPortable.openExport(item.ID);buttons.append(guide,link('组态编辑',editorURL(item.ID),'button'),exportBtn)}if(v){if(isAdmin)buttons.append(link('参观导览',editorURL(item.ID)+'&visit=1','button'));buttons.append(link('查看工厂全景',runtimeURL(item.ID),'button primary'));}else if(isAdmin){const b=make('button','尚未发布');b.disabled=true;buttons.append(b)}info.append(buttons);card.append(thumb,info);host.append(card);queue.push({item,thumb,detail,status,visit})}
  hydrate(queue,epoch)
@@ -90,6 +90,7 @@ function showSection(name,updateHash=true){
  if(!Object.hasOwn(sectionNames,name))name='example';
  if(!isAdmin&&privateSections.includes(name))name='settings';
  if(activeSection==='ai'&&name!=='ai')StudioAIUI.leave();
+ if(activeSection==='sources'&&name!=='sources')window.StudioMQTTUI?.leave();
  activeSection=name;
  if(updateHash&&location.hash!=='#'+name)history.pushState(null,'','#'+name);
  for(const sec of document.querySelectorAll('[data-work-section]'))sec.hidden=sec.dataset.workSection!==name;
@@ -103,6 +104,7 @@ function showSection(name,updateHash=true){
  if(name==='assets'&&!sectionLoaded.has(name))loadAssets();
  if(name==='ops')loadOps();
  if(name==='settings')loadSettings();
+ if(name==='sources'){const host=$('mqttSourceHost');if(acquisitionBlocked){window.StudioMQTTUI?.leave();host.replaceChildren(make('div',publicSharedDemo?'公共共享演示 · 真实 MQTT 采集、连接配置和厂内数据源均禁用。请勿录入真实工厂资料。仅本地独立实例可配置。':'演示模式或服务状态尚未确认 · 真实 MQTT 连接配置禁用。','notice'));}else window.StudioMQTTUI?.enter(host,{request});}
  if(name==='ai')StudioAIUI.enter(()=>{sectionLoaded.delete('assets')});
  document.title='数字孪生工厂 · '+sectionNames[name];
 }
@@ -162,17 +164,18 @@ StudioPortable.install({refresh:async()=>{await projectLoad();showSection('proje
 $('newProject').onclick=openCreate;$('createLogin').onclick=openAccount;$('settingsAccount').onclick=openAccount;$('settingsToken').onclick=()=>$('token').click();$('exampleRefresh').onclick=loadExample;
 $('projectSearch').oninput=()=>{pageNo=0;renderProjects()};$('projectPrev').onclick=()=>{pageNo--;renderProjects()};$('projectNext').onclick=()=>{pageNo++;renderProjects()};$('refresh').onclick=projectLoad;
 $('homeTemplateCategory').onchange=$('homeTemplateSearch').oninput=renderTemplates;$('homeTemplateRefresh').onclick=loadTemplates;
-$('assetFilter').onchange=$('assetSearch').oninput=renderAssets;$('assetRefresh').onclick=loadAssets;$('newAsset').onclick=()=>$('assetDialog').showModal();$('cancelAsset').onclick=$('cancelAsset2').onclick=()=>$('assetDialog').close();$('assetKind').onchange=()=>{$('assetFile').accept=$('assetKind').value==='model'?'.glb':'.png,.jpg,.jpeg';$('assetFile').value=''};
-$('upload').onsubmit=async e=>{e.preventDefault();const b=e.submitter,file=$('assetFile').files[0];if(!file)return;b.disabled=true;b.textContent='正在导入…';try{const k=$('assetKind').value;if(file.size>(k==='model'?24:8)*1048576)throw Error('文件大小超出限制');await request('/api/studio/assets?kind='+k+'&name='+encodeURIComponent(file.name),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}});$('assetFile').value='';$('assetDialog').close();notify('资产已导入');await loadAssets()}catch(e){notify(e.message,true)}finally{b.disabled=false;b.textContent='上传资产'}};
+$('assetFilter').onchange=$('assetSearch').oninput=renderAssets;$('assetRefresh').onclick=loadAssets;$('newAsset').onclick=()=>{if(publicSharedDemo){notify('公共共享演示仅支持内置模型，禁止上传自有资料。',true);return}$('assetDialog').showModal()};$('cancelAsset').onclick=$('cancelAsset2').onclick=()=>$('assetDialog').close();$('assetKind').onchange=()=>{$('assetFile').accept=$('assetKind').value==='model'?'.glb':'.png,.jpg,.jpeg';$('assetFile').value=''};
+$('upload').onsubmit=async e=>{e.preventDefault();if(publicSharedDemo){notify('公共共享演示禁止上传厂内资料。',true);return}const b=e.submitter,file=$('assetFile').files[0];if(!file)return;b.disabled=true;b.textContent='正在导入…';try{const k=$('assetKind').value;if(file.size>(k==='model'?24:8)*1048576)throw Error('文件大小超出限制');await request('/api/studio/assets?kind='+k+'&name='+encodeURIComponent(file.name),{method:'POST',body:file,headers:{'Content-Type':'application/octet-stream'}});$('assetFile').value='';$('assetDialog').close();notify('资产已导入');await loadAssets()}catch(e){notify(e.message,true)}finally{b.disabled=false;b.textContent='上传资产'}};
 $('makePrompt').onclick=()=>{const desc=$('modelPrompt').value.trim();if(!desc){notify('请先填写设备或建筑描述',true);return}$('promptResult').value='请编写可在 Blender 4.x 运行的独立 bpy 参数化建模脚本：\n'+desc+'\n要求：真实米制、Z 轴朝上、原点在底部中心；写实低饱和工业材质、语义部件命名、旋转轴正确、内嵌 PNG/JPEG 贴图≤4096×4096；建议减面至10万三角面内。不得联网、调用 shell、删除文件或执行外部代码。输出 glTF 2.0 二进制 GLB 导出步骤并检查比例、法线、材质与节点。不要虚构实时点位。'};
 $('copyPrompt').onclick=async()=>{if($('promptResult').value&&await copy($('promptResult').value))notify('提示词已复制')};$('refreshOps').onclick=loadOps;
 function requested(){const h=location.hash.slice(1);return h==='upload'?'assets':Object.hasOwn(sectionNames,h)?h:'example'}
 async function boot(){
- try{demo=(await request('/api/health')).studioMode==='demo'}catch{demo=false}
- $('dataModeLabel').textContent=demo?'模拟':'待接入';
- $('dataModeHint').textContent=demo?'演示模式 · 无真实采集连接':'未配置实际采集连接';
+ try{const h=await request('/api/health');demo=h.studioMode==='demo';publicSharedDemo=h.authMode==='demo-account'||h.authMode==='readonly-public'||h.PublicDemo===true||h.SharedDemoCredentials===true||h.publicDemo===true;try{const ses=await StudioAccounts.check();publicSharedDemo=publicSharedDemo||!!ses?.PublicDemo||!!ses?.SharedDemoCredentials}catch{}acquisitionBlocked=demo||publicSharedDemo}catch{demo=false;publicSharedDemo=true;acquisitionBlocked=true}
+ if(publicSharedDemo){$('newAsset').disabled=true;$('newAsset').title='公共共享演示仅支持内置模型，禁止上传资料。'}
+ $('dataModeLabel').textContent=demo?'模拟':'正式模式';
+ $('dataModeHint').textContent=acquisitionBlocked?'仅模拟教学 · 真实采集禁用':'MQTT 配置和实时连接状态请查看数据源';
  $('demoSource').hidden=!demo;
- if(demo)$('sourceIntro').textContent='演示模式允许模拟数据；真实来源当前仅支持组态记录。';
+ if(acquisitionBlocked)$('sourceIntro').textContent=publicSharedDemo?'公网公共共享演示仅提供模拟教学体验；真实采集与连接配置均禁止。':'演示模式或服务状态尚未确认；真实采集与连接配置禁用。';
  const ok=await projectLoad(),setup=new URLSearchParams(location.search).get('setup');
  const resume=ok&&isAdmin&&setup&&projects.some(p=>p.ID===setup);
  const initial=resume?'projects':requested();

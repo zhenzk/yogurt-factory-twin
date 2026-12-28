@@ -19,7 +19,7 @@ var studioStaticFiles = map[string]bool{
 	"/platform.html": true, "/factory.html": true, "/studio-workshop.html": true,
 	"/studio-runtime-page.html": true, "/studio-visit-page.html": true,
 	"/css/studio.css": true, "/css/studio-runtime-detail.css": true, "/css/arco.css": true, "/css/studio-accounts.css": true, "/css/studio-ops13.css": true, "/css/studio-scene-ai.css": true, "/css/studio-portable.css": true, "/assets/textures/concrete048-color.jpg": true, "/css/studio-onboarding.css": true, "/css/studio-visit.css": true, "/css/studio-visit-admin.css": true,
-	"/js/studio-ai.js": true, "/js/studio-accounts.js": true, "/js/studio-release-archive.js": true, "/js/studio-scene-ai.js": true, "/js/studio-portable.js": true, "/js/studio-onboarding.js": true, "/js/studio-home.js": true, "/js/studio-renderer.js": true,
+	"/js/studio-ai.js": true, "/js/studio-accounts.js": true, "/js/studio-release-archive.js": true, "/js/studio-scene-ai.js": true, "/js/studio-portable.js": true, "/js/studio-onboarding.js": true, "/js/studio-home.js": true, "/js/studio-mqtt-ui.js": true, "/js/studio-renderer.js": true,
 	"/js/studio-runtime.js": true, "/js/studio-scene-commands.js": true, "/js/studio-ui.js": true,
 	"/js/studio-view.js": true, "/js/studio-visit-admin.js": true, "/js/studio-visit.js": true,
 	"/js/studio.js": true, "/js/vendor/three.bundle.js": true,

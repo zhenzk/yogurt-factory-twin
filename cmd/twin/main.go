@@ -36,6 +36,7 @@ type Server struct {
 	root         string
 	studioDemo   bool
 	studioMock   *studioMockHTTP
+	studioMQTT   studioMQTTState
 	ai           *studioAI
 	db           *sql.DB
 	writeMu      sync.Mutex // 配置写操作串行化，读并发走 WAL
@@ -155,6 +156,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+	s.studioMQTT.close()
 	if s.ai != nil {
 		s.ai.close()
 	}
