@@ -39,6 +39,10 @@ func (s *Server) seedStudioDemo() error {
 	for i := range f.Workshops {
 		f.Workshops[i].LocalBounds = true
 	}
+	// Only new databases receive the spatial teaching annex. All existing
+	// examples (including V1 releases and unpublished drafts) remain byte-identical.
+	f.Description += " 新增三层行政楼及接待、办公、培训功能区域均为规划体块示意，不代表实际办公布局；无虚构点位。"
+	f.Workshops = append(f.Workshops, studioExampleOffice())
 	if e = s.validateStudio(&f); e != nil {
 		return e
 	}
@@ -89,6 +93,27 @@ func (s *Server) seedStudioDemo() error {
 		}
 	}
 	return tx.Commit()
+}
+
+// studioExampleOffice uses a deliberately simplified floor plan, not a real
+// office, construction drawing, or imported GLB furnishing. The functional
+// areas are thin selectable zones, with no device telemetry or legacy binding.
+func studioExampleOffice() StudioTile {
+	return StudioTile{
+		ID: "administration", Name: "三层行政楼（示意）", Kind: "workshop",
+		AreaKind: "office", X: -7, Z: 0, W: 16, D: 10,
+		Color: "#a6b2b8", Model: "builtin:officebuilding", ModelScale: 1, LocalBounds: true, OccupancyHeight: 12,
+		Floors: []StudioFloor{
+			{ID: "floor-1", Name: "1F 接待大厅", Elevation: 0, Height: 4},
+			{ID: "floor-2", Name: "2F 协同办公", Elevation: 4, Height: 4},
+			{ID: "floor-3", Name: "3F 培训会议", Elevation: 8, Height: 4},
+		},
+		Devices: []StudioTile{
+			{ID: "administration-reception", Name: "接待功能区（示意）", Kind: "equipment", FloorID: "floor-1", X: 4, Z: 3, W: 8, D: 4, OccupancyHeight: .15, ModelScale: 1, Color: "#6d9c9e"},
+			{ID: "administration-office", Name: "协同办公区（示意）", Kind: "equipment", FloorID: "floor-2", X: 4, Z: 3, W: 8, D: 4, OccupancyHeight: .15, ModelScale: 1, Color: "#9ba6bb"},
+			{ID: "administration-training", Name: "培训会议区（示意）", Kind: "equipment", FloorID: "floor-3", X: 4, Z: 3, W: 8, D: 4, OccupancyHeight: .15, ModelScale: 1, Color: "#b8a181"},
+		},
+	}
 }
 
 func (s *Server) studioExample(w http.ResponseWriter, r *http.Request) {

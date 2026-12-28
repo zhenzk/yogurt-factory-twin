@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -62,10 +63,19 @@ type studioVisitTile struct {
 	Devices                                  []studioVisitTile
 	ModelScale, ModelY, Roughness, Metalness float64
 	CustomMaterial                           bool
-	AreaKind                                 string  `json:",omitempty"`
-	Flat                                     bool    `json:",omitempty"`
-	PositionOffsetX, PositionOffsetZ         float64 `json:",omitempty"`
-	CenterOffsetX, CenterOffsetZ             float64 `json:",omitempty"`
+	AreaKind                                 string             `json:",omitempty"`
+	Flat                                     bool               `json:",omitempty"`
+	PositionOffsetX, PositionOffsetZ         float64            `json:",omitempty"`
+	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
+	Elevation, OccupancyHeight               float64            `json:",omitempty"`
+	Floors                                   []studioVisitFloor `json:",omitempty"`
+	FloorID                                  string             `json:",omitempty"`
+}
+
+// Project only geometry. Internal floor names/IDs are never public.
+type studioVisitFloor struct {
+	ID, Name          string
+	Elevation, Height float64
 }
 type studioVisitFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
@@ -229,7 +239,7 @@ func visitMakeTile(t StudioTile, name, kind string) studioVisitTile {
 	}
 	return studioVisitTile{ID: t.ID, Name: name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, AreaKind: t.AreaKind, Flat: t.Flat, CenterOffsetX: ox, CenterOffsetZ: oz, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ,
 		Color: t.Color, Model: t.Model, Texture: t.Texture, Devices: []studioVisitTile{}, ModelScale: t.ModelScale,
-		ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial}
+		ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, Elevation: t.Elevation, OccupancyHeight: t.OccupancyHeight}
 }
 
 // Construct only an explicitly approved projection, preserving route order.
@@ -309,12 +319,24 @@ func (s *Server) visitProject(q studioRowQuery, f StudioFactory, c StudioVisitCo
 		if e != nil {
 			return out, e
 		}
+		floorRefs := map[string]string{}
+		if z.Kind == "workshop" {
+			for i, fl := range t.Floors {
+				ref := fmt.Sprintf("floor-%d", i+1)
+				z.Floors = append(z.Floors, studioVisitFloor{ID: ref, Name: fmt.Sprintf("第%d层", i+1), Elevation: fl.Elevation, Height: fl.Height})
+				floorRefs[fl.ID] = ref
+				if i == 0 {
+					floorRefs[""] = ref
+				}
+			}
+		}
 		for _, d := range t.Devices {
 			if dx, ok := approved[d.ID]; ok && z.Kind == "workshop" {
 				dz, e := addTile(d, dx.Name, "equipment")
 				if e != nil {
 					return out, e
 				}
+				dz.FloorID = floorRefs[d.FloorID]
 				z.Devices = append(z.Devices, dz)
 			}
 		}

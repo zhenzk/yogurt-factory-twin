@@ -7,10 +7,10 @@ function modelMeta(ab){const u=new Uint8Array(ab),v=new DataView(ab);if(u.length
  return{accessors,pixels}}
 async function boundedBuffer(res,limit){const len=Number(res.headers.get('content-length'));if(Number.isFinite(len)&&len>limit){await res.body?.cancel();throw Error('资源字节预算不足')}if(!res.body?.getReader){const a=await res.arrayBuffer();if(a.byteLength>limit)throw Error('资源字节超限');return a}const reader=res.body.getReader(),parts=[];let bytes=0;try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>limit){await reader.cancel();throw Error('资源字节超限')}parts.push(value)}const all=new Uint8Array(bytes);let pos=0;for(const p of parts){all.set(p,pos);pos+=p.byteLength}return all.buffer}finally{reader.releaseLock()}}
 function geometryCost(obj){let meshes=0,triangles=0;obj.traverse(x=>{if(x.isMesh&&x.geometry){meshes++;const g=x.geometry;triangles+=Math.ceil((g.index?.count||g.attributes?.position?.count||0)/3)*(x.isInstancedMesh?Math.max(1,x.count||1):1)}});return{meshes,triangles}}
-function panoramaFrame(T,camera,spanX,spanZ,cx,cz,height,isFactory){
- const vf=camera.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*camera.aspect),radius=Math.hypot(spanX*.5,spanZ*.5,height*.5),dir=new T.Vector3(.82,isFactory?1.05:.8,1.03).normalize(),target=new T.Vector3(cx,height*.35,cz);
+function panoramaFrame(T,camera,spanX,spanZ,cx,cz,height,isFactory,minY=0){
+ const vf=camera.fov*Math.PI/180,hf=2*Math.atan(Math.tan(vf/2)*camera.aspect),radius=Math.hypot(spanX*.5,spanZ*.5,height*.5),dir=new T.Vector3(.82,isFactory?1.05:.8,1.03).normalize(),target=new T.Vector3(cx,minY+height*.35,cz);
  let dist=Math.max(4,radius/Math.sin(Math.min(vf,hf)/2)*1.03);const corners=[];
- for(const x of [cx-spanX/2,cx+spanX/2])for(const z of [cz-spanZ/2,cz+spanZ/2])for(const y of [0,height])corners.push(new T.Vector3(x,y,z));
+ for(const x of [cx-spanX/2,cx+spanX/2])for(const z of [cz-spanZ/2,cz+spanZ/2])for(const y of [minY,minY+height])corners.push(new T.Vector3(x,y,z));
  for(let i=0;i<3;i++){
   camera.position.copy(target).addScaledVector(dir,dist);camera.lookAt(target);camera.updateMatrixWorld();
   const pts=corners.map(v=>v.clone().project(camera)),left=Math.min(...pts.map(v=>v.x)),right=Math.max(...pts.map(v=>v.x)),bottom=Math.min(...pts.map(v=>v.y)),top=Math.max(...pts.map(v=>v.y));
@@ -27,6 +27,23 @@ function createPreview(host,options){
  const camera=new T.PerspectiveCamera(42,1,.1,10000000),ctrl=new T.OrbitControls(camera,r.domElement);ctrl.enableDamping=false;ctrl.maxPolarAngle=Math.PI*.49;
  scene.add(new T.HemisphereLight(visit?0xf5f8fd:0xe0e7eb,visit?0x9aab94:0x3c4a51,visit?2.2:2.0));const sun=new T.DirectionalLight(visit?0xfff4e3:0xffecdf,visit?3.1:2.6);sun.position.set(10,30,15);scene.add(sun);
  const ts=options.tiles,unit=options.unit;
+ // Elevation is a real design datum in metres; ModelY remains a visual-only offset.
+ // A scoped floor is relative to its workshop; never stack all device floors in
+ // one scene by coincidence or stretch an existing GLB to imply surveyed storeys.
+ const metre=(v,limit=300)=>Number.isFinite(Number(v))?Math.max(0,Math.min(limit,Number(v))):0;
+ const floorLevel=!isFactory&&options.floor&&typeof options.floor==='object'?options.floor:null,
+  floorDatum=isFactory?0:metre(options.workshop?.Elevation)+metre(floorLevel?.Elevation),
+  elevation=t=>metre(t.Elevation),occupation=t=>metre(t.OccupancyHeight),baseY=t=>floorDatum+elevation(t),visualY=t=>baseY(t)+(Number(t.ModelY)||0),
+  floorSpecs=t=>Array.isArray(t.Floors)?t.Floors.filter(f=>f&&Number.isFinite(f.Elevation)&&Number.isFinite(f.Height)&&f.Height>0).slice(0,12):[],
+  storeyTop=t=>floorSpecs(t).reduce((n,f)=>Math.max(n,metre(f.Elevation)+metre(f.Height)),0),
+  explicitSpatial=!!floorLevel||floorDatum!==0||ts.some(t=>elevation(t)>0||occupation(t)>0||floorSpecs(t).length>0);
+ let raisedSupports=0,raisedSupportRoadConflicts=0,schematicStoreys=0;const spatialBounds=new Map();
+ maxModelHeight=floorDatum+2;
+ host.dataset.renderFloorID=String(floorLevel?.ID||'');host.dataset.renderFloorElevation=String(floorDatum);
+ host.dataset.renderFloorRelativeElevation=String(metre(floorLevel?.Elevation));host.dataset.renderFloorHeight=String(metre(floorLevel?.Height));
+ host.dataset.renderRaisedSupports='0';host.dataset.renderRaisedSupportRoadConflicts='0';host.dataset.renderStoreys='0';host.dataset.renderSpatialBounds='[]';
+ function noteSpatial(t,obj){if(!explicitSpatial)return;obj.updateMatrixWorld(true);const b=new T.Box3().setFromObject(obj);if(!b.isEmpty()&&Number.isFinite(b.min.y+b.max.y))spatialBounds.set(t.ID,{id:t.ID,minY:b.min.y,maxY:b.max.y,plannedBase:baseY(t),plannedTop:occupation(t)>0?baseY(t)+occupation(t):null});}
+ function spatialCounters(){host.dataset.renderRaisedSupports=String(raisedSupports);host.dataset.renderRaisedSupportRoadConflicts=String(raisedSupportRoadConflicts);host.dataset.renderStoreys=String(schematicStoreys);host.dataset.renderSpatialBounds=JSON.stringify([...spatialBounds.values()].slice(0,300))}
  const noSceneLabel=t=>['lamp','tree','fence','wall','gate','chimney','pool','vehicle','charger','windturbine','solar','solarcarport'].includes(t.AreaKind),labelTargets=ts.filter(t=>!noSceneLabel(t)).length;
  const longArea=t=>t.AreaKind==='piperack'||t.AreaKind==='trestle',boundaryArea=t=>t.Kind!=='equipment'&&(t.AreaKind==='fence'||t.AreaKind==='wall'),stripArea=t=>longArea(t)||boundaryArea(t),linearArea=t=>['piperack','trestle','fence','wall','road','gate'].includes(t.AreaKind);
  const offsetX=t=>(t.CenterOffsetX||0)+(t.PositionOffsetX||0),offsetZ=t=>(t.CenterOffsetZ||0)+(t.PositionOffsetZ||0);
@@ -38,7 +55,7 @@ function createPreview(host,options){
  for(const t of ts){if(!longArea(t)||t.Model||endpoints.length>=6000)continue;
   const alongX=t.W>=t.D,len=Math.max(t.W,t.D),short=Math.min(t.W,t.D),a=(t.Rotation||0)*Math.PI/180,
    ux=alongX?Math.cos(a):Math.sin(a),uz=alongX?-Math.sin(a):Math.cos(a),cx=t.X+t.W/2+offsetX(t),cz=t.Z+t.D/2+offsetZ(t),
-   prefix=[t.AreaKind,short,t.ModelY||0,t.ModelScale||1].join('|');
+   prefix=[t.AreaKind,short,t.ModelY||0,t.ModelScale||1,elevation(t),occupation(t)].join('|');
   if(![len,short,ux,uz,cx,cz].every(Number.isFinite)||len<=0||short<=0)continue;
   for(const sign of [-1,1]){const x=cx+sign*ux*len/2,z=cz+sign*uz*len/2,ix=Math.floor(x/jointTol),iz=Math.floor(z/jointTol);
    if(!Number.isSafeInteger(ix)||!Number.isSafeInteger(iz))continue;
@@ -70,11 +87,11 @@ function createPreview(host,options){
   for(const sign of [-1,1]){const x=cx+sign*ux*len/2,z=cz+sign*uz*len/2,ix=Math.floor(x/jointTol),iz=Math.floor(z/jointTol);
    if(!Number.isSafeInteger(ix)||!Number.isSafeInteger(iz))continue;
    const e={id:String(t.ID),tile:t,sign,x,z,dx:sign*ux,dz:sign*uz,ix,iz,len,short};boundaryEnds.push(e);
-   const key=ix+'|'+iz,bucket=boundaryBuckets.get(key);if(bucket){if(bucket.length<3)bucket.push(e)}else boundaryBuckets.set(key,[e]);
+   const key=elevation(t)+'|'+ix+'|'+iz,bucket=boundaryBuckets.get(key);if(bucket){if(bucket.length<3)bucket.push(e)}else boundaryBuckets.set(key,[e]);
   }
  }
  function uniqueBoundaryEnd(end){let other=null;
-  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){const bucket=boundaryBuckets.get((end.ix+x)+'|'+(end.iz+z));if(!bucket)continue;
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){const bucket=boundaryBuckets.get(elevation(end.tile)+'|'+(end.ix+x)+'|'+(end.iz+z));if(!bucket)continue;
    if(bucket.length>=3)return null;
    for(const e of bucket){if(e.id===end.id||Math.hypot(e.x-end.x,e.z-end.z)>jointTol)continue;if(other)return null;other=e}
   }
@@ -82,8 +99,8 @@ function createPreview(host,options){
   return other;
  }
  function setBoundaryJoint(e,spec){let j=boundaryJoints.get(e.id);if(!j){j=new Map();boundaryJoints.set(e.id,j)}j.set(e.sign,spec)}
- const boundaryTop=e=>(e.tile.ModelY||0)+(e.tile.AreaKind==='wall'?2.2:1.6)*(e.tile.ModelScale||1);
- function coversBoundaryHeight(owner,other){return (owner.tile.ModelY||0)<=(other.tile.ModelY||0)+jointTol&&boundaryTop(owner)+jointTol>=boundaryTop(other)}
+ const boundaryTop=e=>visualY(e.tile)+(occupation(e.tile)||((e.tile.AreaKind==='wall'?2.2:1.6)*(e.tile.ModelScale||1)));
+ function coversBoundaryHeight(owner,other){return visualY(owner.tile)<=visualY(other.tile)+jointTol&&boundaryTop(owner)+jointTol>=boundaryTop(other)}
  function boundaryThickness(e){return Math.min(e.short*unit,e.tile.AreaKind==='wall'?.35:.12)}
  let boundaryCustomCount=0,boundaryOmittedCount=0,boundaryCapCount=0,boundaryCustomLoaded=0,boundaryFitMaxError=0;
  for(const end of boundaryEnds){const other=uniqueBoundaryEnd(end);if(!other||end.id>=other.id||uniqueBoundaryEnd(other)!==end)continue;
@@ -114,29 +131,39 @@ function createPreview(host,options){
  function footprint(t){if(!linearArea(t)){const x=t.X+offsetX(t),z=t.Z+offsetZ(t);return [x,z,x+t.W,z+t.D]}
   const a=(t.Rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),x=t.X+t.W/2+offsetX(t),z=t.Z+t.D/2+offsetZ(t),hx=(t.W*c+t.D*s)/2,hz=(t.W*s+t.D*c)/2;
   return [x-hx,z-hz,x+hx,z+hz]}
+ const roadTiles=isFactory?ts.filter(t=>t.AreaKind==='road'&&elevation(t)===0):[];
+ function supportOnRoad(tile,x,z,radius){if(!roadTiles.length)return false;
+  const a=(tile.Rotation||0)*Math.PI/180,wx=(tile.X+tile.W/2+offsetX(tile))*unit+x*Math.cos(a)+z*Math.sin(a),wz=(tile.Z+tile.D/2+offsetZ(tile))*unit-x*Math.sin(a)+z*Math.cos(a);
+  return roadTiles.some(road=>{const b=(road.Rotation||0)*Math.PI/180,dx=wx-(road.X+road.W/2+offsetX(road))*unit,dz=wz-(road.Z+road.D/2+offsetZ(road))*unit;
+   return Math.abs(dx*Math.cos(b)-dz*Math.sin(b))<=road.W*unit/2+radius&&Math.abs(dx*Math.sin(b)+dz*Math.cos(b))<=road.D*unit/2+radius})}
  const footprints=ts.map(footprint);let minX=-2,minZ=-2,maxX=2,maxZ=2;if(ts.length){const pad=assetPreview?.45:panorama?1.35:options.appearance==="runtime"?1.1:2;minX=Math.min(...footprints.map(b=>b[0]))-pad;maxX=Math.max(...footprints.map(b=>b[2]))+pad;minZ=Math.min(...footprints.map(b=>b[1]))-pad;maxZ=Math.max(...footprints.map(b=>b[3]))+pad}
+  const fw=Number(options.floorWidth),fd=Number(options.floorDepth),knownFloor=!!floorLevel&&Number.isFinite(fw)&&Number.isFinite(fd)&&fw>0&&fd>0;
+ if(knownFloor){minX=Math.min(minX,0);maxX=Math.max(maxX,fw/unit);minZ=Math.min(minZ,0);maxZ=Math.max(maxZ,fd/unit)}
  const cx=(minX+maxX)*unit/2,cz=(minZ+maxZ)*unit/2,extent=Math.max((maxX-minX)*unit,(maxZ-minZ)*unit,5);
- const floor=new T.Mesh(new T.PlaneGeometry((maxX-minX)*unit,(maxZ-minZ)*unit),new T.MeshStandardMaterial({color:options.groundColor||'#a6aea2',roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.set(cx,-.03,cz);scene.add(floor);
+ const floorW=knownFloor?fw:(maxX-minX)*unit,floorD=knownFloor?fd:(maxZ-minZ)*unit,floorX=knownFloor?fw/2:cx,floorZ=knownFloor?fd/2:cz;
+ host.dataset.renderFloorSpan=JSON.stringify([floorW,floorD]);
+ const floor=new T.Mesh(new T.PlaneGeometry(floorW,floorD),new T.MeshStandardMaterial({color:options.groundColor||'#a6aea2',roughness:.9}));floor.rotation.x=-Math.PI/2;floor.position.set(floorX,floorDatum-.03,floorZ);scene.add(floor);
  const centerX=t=>(t.X+t.W/2+offsetX(t))*unit,centerZ=t=>(t.Z+t.D/2+offsetZ(t))*unit;const visualContext=new T.Group(),shell=new T.Group(),floorMats=new Map();scene.add(visualContext,shell);
+ if(floorLevel&&!visit){const slabDepth=Math.min(.30,Math.max(.08,metre(floorLevel.Height||3)*.04)),section=new T.Mesh(new T.BoxGeometry(floorW,slabDepth,floorD),new T.MeshStandardMaterial({color:'#69777b',roughness:.94}));section.position.set(floorX,floorDatum-slabDepth/2-.04,floorZ);visualContext.add(section)}
  // The visit layer changes lighting and framing only. Its platform edge is illustrative, never a surveyed boundary.
- if(visit){const base=new T.Mesh(new T.BoxGeometry((maxX-minX)*unit,Math.min(.65,Math.max(.12,extent*.025)),(maxZ-minZ)*unit),new T.MeshStandardMaterial({color:isFactory?'#78857d':'#a4aaa5',roughness:.94}));base.position.set(cx,-base.geometry.parameters.height/2-.08,cz);visualContext.add(base);
-  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;floor.receiveShadow=true;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.target.position.set(cx,0,cz);scene.add(sun.target);sun.position.set(cx-extent*.65,extent*1.3,cz+extent*.48);const sb=extent*.77;Object.assign(sun.shadow.camera,{left:-sb,right:sb,top:sb,bottom:-sb,near:.1,far:extent*4});sun.shadow.bias=-.00015;sun.shadow.normalBias=unit*.003;sun.shadow.camera.updateProjectionMatrix();}
- function slab(x,z,w,d,color,y=.005,angle=0){if(w<=0||d<=0)return;if(!floorMats.has(color))floorMats.set(color,new T.MeshStandardMaterial({color,roughness:.92}));const m=new T.Mesh(new T.PlaneGeometry(w,d),floorMats.get(color));m.rotation.set(-Math.PI/2,0,angle);m.position.set(x,y,z);if(visit)m.receiveShadow=true;visualContext.add(m)}
+ if(visit){const base=new T.Mesh(new T.BoxGeometry(floorW,Math.min(.65,Math.max(.12,extent*.025)),floorD),new T.MeshStandardMaterial({color:isFactory?'#78857d':'#a4aaa5',roughness:.94}));base.position.set(floorX,floorDatum-base.geometry.parameters.height/2-.08,floorZ);visualContext.add(base);
+  r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;floor.receiveShadow=true;sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.target.position.set(cx,floorDatum,cz);scene.add(sun.target);sun.position.set(cx-extent*.65,floorDatum+extent*1.3,cz+extent*.48);const sb=extent*.77;Object.assign(sun.shadow.camera,{left:-sb,right:sb,top:sb,bottom:-sb,near:.1,far:extent*4});sun.shadow.bias=-.00015;sun.shadow.normalBias=unit*.003;sun.shadow.camera.updateProjectionMatrix();}
+ function slab(x,z,w,d,color,y=.005,angle=0){if(w<=0||d<=0)return;if(!floorMats.has(color))floorMats.set(color,new T.MeshStandardMaterial({color,roughness:.92}));const m=new T.Mesh(new T.PlaneGeometry(w,d),floorMats.get(color));m.rotation.set(-Math.PI/2,0,angle);m.position.set(x,floorDatum+y,z);if(visit)m.receiveShadow=true;visualContext.add(m)}
  function stripe(x,z,w,d){slab(x,z,w,d,'#dce1c8',.026)}
  function freeGaps(axis){const n=axis==='X'?0:1,intervals=footprints.map(b=>[b[n],b[n+2]]).sort((a,b)=>a[0]-b[0]);let end=intervals[0]?.[1],g=[];for(const [a,b] of intervals.slice(1)){if(a>end+.35)g.push([end,a]);end=Math.max(end,b)}return g}
- if(!panorama){const gg=new T.GridHelper(extent,Math.min(128,Math.max(4,Math.ceil(extent/unit))),0x506469,0x758389);gg.position.set(cx,.01,cz);scene.add(gg)}
+ if(!panorama){const gg=new T.GridHelper(extent,Math.min(128,Math.max(4,Math.ceil(extent/unit))),0x506469,0x758389);gg.position.set(cx,floorDatum+.01,cz);scene.add(gg)}
  else if(isFactory&&(!options.groundTexture||options.groundTexture==='builtin:concrete048-color')){
   // Derived from free grid corridors, illustrative only; a real ground image supersedes this.
-  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#a7afa8':'#879397',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
+  for(const t of ts.slice(0,400)){if(elevation(t)>0)continue;const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#a7afa8':'#879397',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
   let marks=0;
   for(const [a,b] of freeGaps('X').slice(0,16)){const w=Math.min(8,(b-a)*unit*.66),x=(a+b)*unit/2;slab(x,cz,w,(maxZ-minZ-.5)*unit,visit?'#697775':'#465761',.013);for(let z=(minZ+.6)*unit;z<(maxZ-.6)*unit&&marks<160;z+=Math.max(3,unit*.3),marks++)stripe(x,z,.12,Math.max(1.4,unit*.14))}
   for(const [a,b] of freeGaps('Z').slice(0,16)){const d=Math.min(8,(b-a)*unit*.66),z=(a+b)*unit/2;slab(cx,z,(maxX-minX-.5)*unit,d,visit?'#697775':'#465761',.016);for(let x=(minX+.6)*unit;x<(maxX-.6)*unit&&marks<320;x+=Math.max(3,unit*.3),marks++)stripe(x,z,Math.max(1.4,unit*.14),.12)}
  }else if(!isFactory&&!assetPreview){
   // Open-roof context walls are not surveyed boundaries.
-  const wallMat=new T.MeshStandardMaterial({color:visit?'#d7d7ca':'#a4b3b7',roughness:.9}),wallHeight=Math.min(2.1,Math.max(.65,extent*.09));
-  const rear=new T.Mesh(new T.BoxGeometry((maxX-minX)*unit,wallHeight,.12),wallMat);rear.position.set(cx,wallHeight/2,minZ*unit);shell.add(rear);
-  const left=new T.Mesh(new T.BoxGeometry(.12,wallHeight,(maxZ-minZ)*unit),wallMat);left.position.set(minX*unit,wallHeight/2,cz);shell.add(left);
-  for(const t of ts.slice(0,400)){const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#b7c1bd':'#778c91',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
+  const wallMat=new T.MeshStandardMaterial({color:visit?'#d7d7ca':'#a4b3b7',roughness:.9}),wallHeight=floorLevel?Math.min(metre(floorLevel.Height)||2.1,2.1):Math.min(2.1,Math.max(.65,extent*.09));
+  const rear=new T.Mesh(new T.BoxGeometry(floorW,wallHeight,.12),wallMat);rear.position.set(floorX,floorDatum+wallHeight/2,floorZ-floorD/2);shell.add(rear);
+  const left=new T.Mesh(new T.BoxGeometry(.12,wallHeight,floorD),wallMat);left.position.set(floorX-floorW/2,floorDatum+wallHeight/2,floorZ);shell.add(left);
+  for(const t of ts.slice(0,400)){if(elevation(t)>0)continue;const x=centerX(t),z=centerZ(t);slab(x,z,t.W*unit*.98,t.D*unit*.98,visit?'#b7c1bd':'#778c91',.006,linearArea(t)?(t.Rotation||0)*Math.PI/180:0)}
   for(const [a,b] of freeGaps('X').slice(0,12)){const w=Math.min(.12,(b-a)*unit*.2),x=(a+b)*unit/2;slab(x,cz,w,(maxZ-minZ)*unit,'#b8b18b',.02)}
   shell.visible=true;
  }
@@ -145,7 +172,7 @@ function createPreview(host,options){
  const preLinkCost=geometryCost(visualContext);const links=Array.isArray(options.connections)&&!visit&&!detailView?options.connections.slice(0,256):[];
  const tileMap=new Map(ts.map(t=>[t.ID,t]));let linkCount=0;
  for(const link of links){const a=tileMap.get(link.From),b=tileMap.get(link.To);if(!a||!b||a===b)continue;const ax=centerX(a),az=centerZ(a),bx=centerX(b),bz=centerZ(b),dx=bx-ax,dz=bz-az;if(Math.hypot(dx,dz)<.02)continue;const kind=link.Kind,color=kind==='agv'?0xcb9d40:kind==='conveyor'?0x456c82:kind==='utility'?0xc07c45:0x94bbc8;
- const height=kind==='agv'?.035:kind==='conveyor'?.45:isFactory?Math.max(1.1,unit*.6):.8;const pts=[new T.Vector3(ax,height,az),new T.Vector3(bx,height,az),new T.Vector3(bx,height,bz)];
+ const height=kind==='agv'?.035:kind==='conveyor'?.45:isFactory?Math.max(1.1,unit*.6):.8;const ay=baseY(a)+height,by=baseY(b)+height,pts=[new T.Vector3(ax,ay,az),new T.Vector3(bx,ay,az),new T.Vector3(bx,by,bz)];
  const geom=new T.BufferGeometry().setFromPoints(pts);const route=new T.Line(geom,kind==='agv'?new T.LineDashedMaterial({color,dashSize:.45,gapSize:.22}):new T.LineBasicMaterial({color}));route.computeLineDistances();visualContext.add(route);
  if(kind!=='agv')for(let i=1;i<pts.length;i++){const v=pts[i].clone().sub(pts[i-1]),l=v.length();if(l<.025)continue;const m=new T.Mesh(new T.CylinderGeometry(kind==='conveyor'?.12:.055,kind==='conveyor'?.12:.055,l,6),new T.MeshStandardMaterial({color,roughness:.5,metalness:.5}));m.position.copy(pts[i-1]).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());visualContext.add(m)}linkCount++}
  host.dataset.renderConnections=String(linkCount);
@@ -181,7 +208,7 @@ function createPreview(host,options){
  function renderingFailure(reason){if(dead||lost)return;lost=true;host.dataset.renderMode='unavailable';ac.abort();cancelAnimationFrame(raf);raf=0;status.textContent=reason+' · 目录仍可查看，请重新加载三维画面';options.onContextLost?.(reason)}
  function render(){raf=0;if(dead||lost||document.hidden)return;try{r.render(scene,camera)}catch{renderingFailure('三维渲染异常')}}
  function schedule(){if(!dead&&!lost&&!document.hidden&&!raf)raf=requestAnimationFrame(render)}
- function fit(){focusedID=null;interacted=false;if(panorama){const spanX=(maxX-minX)*unit,spanZ=(maxZ-minZ)*unit;const h=Math.max(maxModelHeight+(isFactory?unit*.7:1),isFactory?Math.min(extent*.16,15):2);ctrl.target.copy(panoramaFrame(T,camera,spanX,spanZ,cx,cz,h,isFactory));if(visit){camera.near=Math.max(.1,camera.position.distanceTo(ctrl.target)/70);camera.updateProjectionMatrix()}}else{ctrl.target.set(cx,0,cz);const v=extent*.95;camera.position.set(cx+v*.8,v*.72+3,cz+v*.95);camera.far=Math.max(1000,extent*12)}camera.updateProjectionMatrix();ctrl.update();schedule()}
+ function fit(){focusedID=null;interacted=false;if(panorama||explicitSpatial){const spanX=(maxX-minX)*unit,spanZ=(maxZ-minZ)*unit;const h=Math.max(maxModelHeight-floorDatum+(isFactory?unit*.7:1),isFactory?Math.min(extent*.16,15):2);ctrl.target.copy(panoramaFrame(T,camera,spanX,spanZ,cx,cz,h,isFactory,floorDatum));if(visit){camera.near=Math.max(.1,camera.position.distanceTo(ctrl.target)/70);camera.updateProjectionMatrix()}}else{ctrl.target.set(cx,0,cz);const v=extent*.95;camera.position.set(cx+v*.8,v*.72+3,cz+v*.95);camera.far=Math.max(1000,extent*12)}camera.updateProjectionMatrix();ctrl.update();schedule()}
  function resize(){if(dead||lost)return;const w=host.clientWidth||1,h=host.clientHeight||1;camera.aspect=w/h;camera.updateProjectionMatrix();r.setSize(w,h);if(panorama&&!interacted)fit();else schedule()}
  const ro=new ResizeObserver(resize);ro.observe(host);ctrl.addEventListener('change',()=>{queueDirty=true;schedule()});ctrl.addEventListener('start',()=>{focusedID=null;interacted=true});document.addEventListener('visibilitychange',schedule);
  const contextLost=e=>{e.preventDefault();renderingFailure('WebGL 上下文丢失')},contextRestored=()=>{if(!dead&&lost){status.textContent='WebGL 上下文恢复，请重新加载三维画面以重建资源；目录仍可查看'}};r.domElement.addEventListener('webglcontextlost',contextLost);r.domElement.addEventListener('webglcontextrestored',contextRestored);host.dataset.renderMode='loading';
@@ -193,10 +220,24 @@ function createPreview(host,options){
    await new Promise((resolve,reject)=>{if(ac.signal.aborted){reject(new DOMException('Aborted','AbortError'));return}const cancel=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))},timer=setTimeout(()=>{ac.signal.removeEventListener('abort',cancel);resolve()},Math.min(1100,Math.max(750,(Number(res.headers.get('Retry-After'))||1)*1000)));ac.signal.addEventListener('abort',cancel,{once:true})})
   }
  }
- let byteBudget=budgets.sourceBytes,accessorBudget=budgets.sourceAccessors,pixelBudget=budgets.decodedPixels,meshBudget=budgets.sceneMeshes-decorCost.meshes-(contextBefore.meshes-preLinkCost.meshes),triangleBudget=budgets.sceneTriangles-decorCost.triangles-(contextBefore.triangles-preLinkCost.triangles);const dimensions=new Map();
+ let byteBudget=budgets.sourceBytes,accessorBudget=budgets.sourceAccessors,pixelBudget=budgets.decodedPixels,meshBudget=budgets.sceneMeshes-decorCost.meshes-(contextBefore.meshes-preLinkCost.meshes)-(floorLevel&&!visit?1:0),triangleBudget=budgets.sceneTriangles-decorCost.triangles-(contextBefore.triangles-preLinkCost.triangles)-(floorLevel&&!visit?12:0);const dimensions=new Map();
  async function texture(key){if(!key)return null;if(!textureCache.has(key)){if(textureCache.size>=budgets.externalTextures)throw new Error('预览贴图数量超限');textureCache.set(key,(async()=>{const a=map.get(key);if(!a)return null;const ab=await boundedBuffer(await data(a),Math.min(byteBudget,budgets.textureBytes));byteBudget-=ab.byteLength;const px=modelImagePixels(new Uint8Array(ab));if(px>pixelBudget)throw Error('场景贴图像素预算不足');pixelBudget-=px;const b=new Blob([ab]);if(dead||lost)return null;const url=URL.createObjectURL(b);try{const t=await new Promise((resolve,reject)=>new T.TextureLoader().load(url,resolve,undefined,reject));if(dead||lost){t.dispose();return null}t.colorSpace=T.SRGBColorSpace;return t}finally{URL.revokeObjectURL(url)}})())}return textureCache.get(key)}
  async function model(key){if(!modelCache.has(key)){const a=map.get(key);if(!a||a.Size>byteBudget||modelCache.size>=budgets.distinctModels)throw new Error('已到模型预览预算');modelCache.set(key,(async()=>{const ab=await boundedBuffer(await data(a),Math.min(byteBudget,budgets.modelBytes));byteBudget-=ab.byteLength;const m=modelMeta(ab);if(m.accessors>accessorBudget||m.pixels>pixelBudget)throw Error('场景解码顶点或贴图预算不足');accessorBudget-=m.accessors;pixelBudget-=m.pixels;if(dead||lost)throw new Error('预览已关闭');const gltf=await new Promise((resolve,reject)=>new T.GLTFLoader().parse(ab,'',resolve,reject));const o=gltf.scene;if(dead||lost){disposeObject(o);throw new Error('预览已关闭')}return o})())}return modelCache.get(key)}
  function mark(o,t){o.userData.studioTile=t.ID;clickable.push(o)}
+ // The authored three-storey office exterior is a real GLB, not the generic massing placeholder.
+ const officeExterior=t=>isFactory&&t.Model==='builtin:officebuilding';
+ const schematicBuilding=t=>isFactory&&floorSpecs(t).length>0&&!officeExterior(t)&&(!t.Model||String(t.Model).startsWith('builtin:'));
+ function massing(t,w,d){
+  const fs=floorSpecs(t),g=new T.Group(),bodyMat=new T.MeshStandardMaterial({color:t.Color||'#a5ada8',roughness:.9}),slabMat=new T.MeshStandardMaterial({color:'#687a7d',roughness:.88}),top=storeyTop(t);
+  // Simple untextured stacked volumes are explicitly schematic. An uploaded
+  // exterior GLB is not replaced and never vertically stretched to match them.
+  for(const f of fs){const h=metre(f.Height),y=metre(f.Elevation);if(!h)continue;
+   const lip=Math.min(.24,h*.14), s=new T.Mesh(new T.BoxGeometry(w,lip,d),slabMat),b=new T.Mesh(new T.BoxGeometry(w*.94,Math.max(.01,h-lip),d*.94),bodyMat);
+   s.position.set(0,y+lip/2,0);b.position.set(0,y+lip+(h-lip)/2,0);g.add(s,b)}
+  const cost=geometryCost(g);if(!cost.meshes||cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}
+  meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.rotation.y=(t.Rotation||0)*Math.PI/180;g.position.set(centerX(t),baseY(t),centerZ(t));scene.add(g);mark(g,t);noteSpatial(t,g);
+  schematicStoreys+=fs.length;maxModelHeight=Math.max(maxModelHeight,baseY(t)+top);return g;
+ }
  function areaDecor(t,w,d){
   const g=new T.Group(),mat=c=>new T.MeshStandardMaterial({color:c,roughness:.8,metalness:.15});
   const box=(bw,bh,bd,c,x=0,y=0,z=0)=>{const m=new T.Mesh(new T.BoxGeometry(bw,bh,bd),mat(c));m.position.set(x,y,z);g.add(m);return m};
@@ -236,13 +277,27 @@ else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.ma
     for(const gx of[-w*.42,w*.42]){box(.22,5.5,.22,'#8b979d',gx,2.75,d*.32)}box(w*.88,.22,.22,'#8b979d',0,5.5,d*.32)}
   else if(kind==='firepool'){box(w,.35,d,'#b05548',0,.17,0);box(w*.92,.4,d*.92,'#4a7d96',0,.22,0);cyl(.22,.28,1,'#c23b2e',w*.4,.5,-d*.32,10)}
   else if(kind==='piperack'||kind==='trestle'){
-    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),h=kind==='piperack'?4.2:5,n=Math.min(86,Math.max(2,Math.ceil(long/6))),post=Math.min(.28,short*.15,long*.15),cross=short*.8;
+    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),raised=occupation(t)>0&&elevation(t)>0,h=kind==='piperack'?4.2:5,n=Math.min(86,Math.max(2,Math.ceil(long/6))),post=Math.min(.28,short*.15,long*.15),cross=short*.8;
     // Instance repeated members: bounded draw calls, exact ends, and no overshoot from post thickness.
     const members=(bw,bh,bd,c,points)=>{const m=new T.InstancedMesh(new T.BoxGeometry(bw,bh,bd),mat(c),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>m.setMatrixAt(i,tmp.makeTranslation(x,y,z)));m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();g.add(m);return m};
     const supports=[],crossbars=[],joint=linearJoints.get(String(t.ID)),endMember=(i,n,thickness)=>{const sign=i===0?-1:i===n?1:0,mode=sign&&joint?.get(sign);return mode==='omit'?null:mode==='owner'?sign*long/2:-long/2+thickness/2+(long-thickness)*i/n};
-    for(let i=0;i<=n;i++){const a=endMember(i,n,post);if(a===null)continue;for(const sgn of[-1,1])supports.push([alongX?a:sgn*short*.32,h/2,alongX?sgn*short*.32:a]);crossbars.push([alongX?a:0,h,alongX?0:a])}
-    members(post,h,post,'#7d8a91',supports);members(alongX?post:cross,.24,alongX?cross:post,'#7d8a91',crossbars);
-    if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'],pr=Math.min(.26,short*.09),step=Math.min(.75,short*.3);for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,h+.45,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
+    const underside=raised?elevation(t):h,upper=raised?occupation(t):0,beamH=raised?Math.min(.24,upper*.25):.24,beamY=raised?underside+beamH/2:h;
+    // Do not claim safe engineering support placement: these are schematic legs
+    // at the planned span, with the upper envelope separated from the roadway.
+    for(let i=0;i<=n;i++){const a=endMember(i,n,post);if(a===null)continue;for(const sgn of[-1,1])supports.push([alongX?a:sgn*short*.32,underside/2,alongX?sgn*short*.32:a]);crossbars.push([alongX?a:0,beamY,alongX?0:a])}
+    if(supports.length)members(post,underside,post,'#7d8a91',supports);if(crossbars.length)members(alongX?post:cross,beamH,alongX?cross:post,'#7d8a91',crossbars);
+    if(raised){g.userData.raisedSupports=supports.length;g.userData.raisedSupportRoadConflicts=supports.filter(([x,y,z])=>supportOnRoad(t,x,z,post*.71)).length;
+     if(kind==='piperack'){
+      const pr=Math.min(.26,short*.09,Math.max(.001,(upper-beamH)*.42)),step=Math.min(.75,short*.3),cols=['#b8c4ca','#8fb6c4','#c4a488'];
+      const pipeY=underside+beamH+(upper-beamH)/2;
+      for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,pipeY,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}
+     }else{
+      const deckH=Math.min(.32,upper*.36),deckY=underside+deckH/2,rails=[],railPosts=[],rail=Math.max(.001,Math.min(.08,short*.08,long*.08,(upper-deckH)*.5)),m=Math.min(172,Math.max(2,Math.ceil(long/3))),railY=underside+upper-rail/2,postH=Math.max(.001,upper-deckH-rail);
+      box(w,deckH,d,'#93a3ab',0,deckY,0);
+      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),railY,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),underside+deckH+postH/2,alongX?sgn*(short/2-rail/2):a])}}
+      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);if(railPosts.length)members(rail,postH,rail,'#c3ced3',railPosts);
+     }
+    }else if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'],pr=Math.min(.26,short*.09),step=Math.min(.75,short*.3);for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,h+.45,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
     else{box(alongX?w:short,.22,alongX?short:d,'#93a3ab',0,h+.15,0);
       const rails=[],railPosts=[],rail=Math.min(.08,short*.08,long*.08),m=Math.min(172,Math.max(2,Math.ceil(long/3)));
       for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),h+1.15,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),h+.65,alongX?sgn*(short/2-rail/2):a])}}
@@ -254,14 +309,19 @@ else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.ma
       cyl(r*1.01,r*1.01,.18,'#93a3ab',px,3,0,20);cyl(r*1.01,r*1.01,.18,'#93a3ab',px,6.4,0,20)}}
   else if(kind==='charger'){box(.7,1.5,.45,'#3f9e8f',0,.75,0);box(.45,.55,.06,'#dff5ef',0,1.05,.26);box(.8,.14,.6,'#2c3a40',0,.07,0)}
   else return null;
-  g.rotation.y=t.Rotation*Math.PI/180;if(stripArea(t))g.scale.set(1,t.ModelScale||1,1);else g.scale.setScalar(t.ModelScale||1);
-  g.position.set(centerX(t),t.ModelY||0,centerZ(t));
+  const raised=longArea(t)&&occupation(t)>0&&elevation(t)>0;
+  g.rotation.y=(t.Rotation||0)*Math.PI/180;
+  if(raised){g.scale.setScalar(1);g.position.set(centerX(t),floorDatum,centerZ(t))}
+  else{if(stripArea(t))g.scale.set(1,t.ModelScale||1,1);else g.scale.setScalar(t.ModelScale||1);
+   if(occupation(t)>0){g.updateMatrixWorld(true);const h=new T.Box3().setFromObject(g).getSize(new T.Vector3()).y;if(Number.isFinite(h)&&h>0)g.scale.y*=occupation(t)/h}
+   g.position.set(centerX(t),visualY(t),centerZ(t))}
   if(visit)g.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(visitShadowCasters<80){o.castShadow=true;visitShadowCasters++}}});
-  if(stripArea(t)){const cost=geometryCost(g);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.updateMatrixWorld(true);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(g).max.y)}scene.add(g);mark(g,t);return g;
+  if(stripArea(t)||elevation(t)>0||occupation(t)>0){const cost=geometryCost(g);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.updateMatrixWorld(true);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(g).max.y)}scene.add(g);mark(g,t);if(raised){raisedSupports+=g.userData.raisedSupports||0;raisedSupportRoadConflicts+=g.userData.raisedSupportRoadConflicts||0}noteSpatial(t,g);return g;
  }
  function placeholder(t){const shrink=stripArea(t)?1:.92,w=t.W*unit*shrink,d=t.D*unit*shrink;
+  if(schematicBuilding(t)){const mass=massing(t,w,d);if(mass)return mass}
   if(!t.Model){const dec=areaDecor(t,w,d);if(dec)return dec}
-  const h=t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=t.Rotation*Math.PI/180;if(stripArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(t.ModelScale||1)+(t.ModelY||0),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);return m}
+  const plannedH=occupation(t)||(schematicBuilding(t)?storeyTop(t):0),h=plannedH||(t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75)));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=(t.Rotation||0)*Math.PI/180;if(plannedH)m.scale.set(1,1,1);else if(stripArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(plannedH?1:(t.ModelScale||1))+(plannedH?baseY(t):visualY(t)),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);if(explicitSpatial){noteSpatial(t,m);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(m).max.y)}return m}
  const labels=new Map(),arrows=new Map(),lastStates=new Map();
 const stateColors={normal:'#8ac9ae',alarm:'#f47364',offline:'#82919a',stale:'#edbe73',unconnected:'#9aa6ab',unconfigured:'#637781',unconfirmed:'#82919a'};
 const stateTexts={normal:'模拟在线',alarm:'模拟告警',offline:'模拟离线',stale:'模拟陈旧',unconnected:'未接入',unconfigured:'未组态',unconfirmed:'数据待确认'};
@@ -307,13 +367,13 @@ function sortPending(items){
  return rank.map(a=>a.pair);
 }
 function setModelState(id,state){modelStates.set(id,state);if(priorityList().includes(id))publishPriority()}
-function publishLoadCounters(){host.dataset.renderModels=String(loaded);host.dataset.renderPlaceholders=String(ts.length-loaded);host.dataset.renderLabels=String(labels.size);host.dataset.renderTriangles=String(budgets.sceneTriangles-triangleBudget);host.dataset.renderPixels=String(budgets.decodedPixels-pixelBudget);host.dataset.renderLoadedIds=JSON.stringify(loadedOrder)}
+function publishLoadCounters(){host.dataset.renderModels=String(loaded);host.dataset.renderPlaceholders=String(ts.length-loaded);host.dataset.renderLabels=String(labels.size);host.dataset.renderTriangles=String(budgets.sceneTriangles-triangleBudget);host.dataset.renderPixels=String(budgets.decodedPixels-pixelBudget);host.dataset.renderLoadedIds=JSON.stringify(loadedOrder);spatialCounters()}
 publishPriority();
- function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!noSceneLabel(t)).slice(0,budgets.labels))label(t,stripArea(t)?new T.Box3().setFromObject(p).max.y:p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
- try{const bm=options.baseMap;if(bm&&bm.Asset&&isFactory&&!dead){const btex=await texture(bm.Asset);if(btex&&!dead){const m=new T.Mesh(new T.PlaneGeometry(bm.W*unit,bm.D*unit),new T.MeshBasicMaterial({map:btex,transparent:true,opacity:Math.max(.05,Math.min(1,bm.Opacity||.55)),depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set((bm.X+bm.W/2)*unit,.02,(bm.Z+bm.D/2)*unit);m.renderOrder=1;scene.add(m);schedule()}}}catch{}
+ function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!noSceneLabel(t)).slice(0,budgets.labels))label(t,(stripArea(t)||explicitSpatial)?new T.Box3().setFromObject(p).max.y:p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
+ try{const bm=options.baseMap;if(bm&&bm.Asset&&isFactory&&!dead){const btex=await texture(bm.Asset);if(btex&&!dead){const m=new T.Mesh(new T.PlaneGeometry(bm.W*unit,bm.D*unit),new T.MeshBasicMaterial({map:btex,transparent:true,opacity:Math.max(.05,Math.min(1,bm.Opacity||.55)),depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set((bm.X+bm.W/2)*unit,floorDatum+.02,(bm.Z+bm.D/2)*unit);m.renderOrder=1;scene.add(m);schedule()}}}catch{}
  while(queue.length){if(processed++%4===0)await new Promise(resolve=>setTimeout(resolve,0));if(dead||lost)return;if(queueDirty){const ordered=sortPending(queue);queue.splice(0,queue.length,...ordered);queueDirty=false}const [t,p]=queue.shift();setModelState(t.ID,'loading');
   if(t.Texture&&p.material){try{const tex=await texture(t.Texture);if(tex&&!dead){p.material.map=tex;p.material.color.set('#ffffff');p.material.needsUpdate=true}}catch{failed++}}
-  const key=t.Model||(t.Flat||['fence','wall','gate','lamp','tree','pool','chimney','solar','solarcarport','windturbine','coolingtower','wastewater','substation','firepool','piperack','trestle','silos','charger'].includes(t.AreaKind)?'':(!visit&&isFactory&&t.Kind!=='equipment'?'builtin:factorybuilding':''));if(key){if(loaded>=budgets.models){skipped++;setModelState(t.ID,'model_budget');continue}try{const base=await model(key);if(dead||lost)return;const cost=geometryCost(base);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){skipped++;setModelState(t.ID,'geometry_budget');continue}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;const original=new T.Box3().setFromObject(base).getSize(new T.Vector3());if(Number.isFinite(original.x+original.y+original.z)&&original.x>=0&&original.y>=0&&original.z>=0&&Math.max(original.x,original.y,original.z)>0){dimensions.set(t.ID,[original.x,original.z,original.y]);options.onGeometry?.(t.ID,dimensions.get(t.ID))}
+  const key=schematicBuilding(t)?'':t.Model||(t.Flat||['fence','wall','gate','lamp','tree','pool','chimney','solar','solarcarport','windturbine','coolingtower','wastewater','substation','firepool','piperack','trestle','silos','charger'].includes(t.AreaKind)?'':(!visit&&isFactory&&t.Kind!=='equipment'?'builtin:factorybuilding':''));if(key){if(loaded>=budgets.models){skipped++;setModelState(t.ID,'model_budget');continue}try{const base=await model(key);if(dead||lost)return;const cost=geometryCost(base);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){skipped++;setModelState(t.ID,'geometry_budget');continue}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;const original=new T.Box3().setFromObject(base).getSize(new T.Vector3());if(Number.isFinite(original.x+original.y+original.z)&&original.x>=0&&original.y>=0&&original.z>=0&&Math.max(original.x,original.y,original.z)>0){dimensions.set(t.ID,[original.x,original.z,original.y]);options.onGeometry?.(t.ID,dimensions.get(t.ID))}
     let group=base.clone(true),renderedHeight,boundaryFitError=null;
     if(stripArea(t)){
       // Design-display fit only: align the model's longer local horizontal axis with the strip,
@@ -327,22 +387,22 @@ publishPriority();
       // A modeled fence may be a mesh sheet with zero depth. Its real long
       // axis still reaches both endpoints; a zero short axis cannot be stretched.
       const sx=sz.x>=.0001?t.W*unit/sz.x:1,szFactor=sz.z>=.0001?t.D*unit/sz.z:1;
-      const widthFactor=alongX?szFactor:sx,sy=Math.min(boundaryArea(t)?1:widthFactor,Math.max(3,Math.min(30,short*2))/Math.max(.001,sz.y))*(t.ModelScale||1);
+      const widthFactor=alongX?szFactor:sx,rawSy=Math.min(boundaryArea(t)?1:widthFactor,Math.max(3,Math.min(30,short*2))/Math.max(.001,sz.y))*(t.ModelScale||1),sy=occupation(t)>0?Math.min(rawSy,occupation(t)/Math.max(.001,sz.y)):rawSy;
       const fitted=new T.Group();fitted.add(aligned);aligned.position.set(-ct.x,-b.min.y,-ct.z);fitted.scale.set(sx,sy,szFactor);
       // Measure the actual fitted local model bounds BEFORE applying the user
       // world rotation (a world AABB would overestimate a diagonal span).
       if(boundaryArea(t)){fitted.updateMatrixWorld(true);const fb=new T.Box3().setFromObject(fitted),half=Math.max(t.W,t.D)*unit/2,lo=alongX?fb.min.x:fb.min.z,hi=alongX?fb.max.x:fb.max.z;
        boundaryFitError=Math.max(Math.abs(lo+half),Math.abs(hi-half));if(!Number.isFinite(boundaryFitError))throw Error('Invalid fitted boundary model')}
 
-      group=new T.Group();group.add(fitted);group.rotation.y=t.Rotation*Math.PI/180;group.position.set(centerX(t),t.ModelY||0,centerZ(t));renderedHeight=sz.y*sy+(t.ModelY||0);
+      group=new T.Group();group.add(fitted);group.rotation.y=(t.Rotation||0)*Math.PI/180;group.position.set(centerX(t),visualY(t),centerZ(t));renderedHeight=sz.y*sy+visualY(t);
     }else{
-      group.rotation.y=t.Rotation*Math.PI/180;group.updateMatrixWorld(true);const box=new T.Box3().setFromObject(group);const sz=box.getSize(new T.Vector3()),ct=box.getCenter(new T.Vector3());if(!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=0)throw Error('Invalid model bounds');
-      const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const factor=(t.NativeModel?1:k)*(t.ModelScale||1);group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+(t.ModelY||0),centerZ(t)-ct.z*factor);renderedHeight=sz.y*factor+(t.ModelY||0);
+      group.rotation.y=(t.Rotation||0)*Math.PI/180;group.updateMatrixWorld(true);const box=new T.Box3().setFromObject(group);const sz=box.getSize(new T.Vector3()),ct=box.getCenter(new T.Vector3());if(!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=0)throw Error('Invalid model bounds');
+      const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const rawFactor=(t.NativeModel?1:t.Model==='builtin:officebuilding'?Math.min(1,t.W*unit/Math.max(sz.x,.001),t.D*unit/Math.max(sz.z,.001)):k)*(t.ModelScale||1),factor=occupation(t)>0?Math.min(rawFactor,occupation(t)/Math.max(.001,sz.y)):rawFactor;group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+visualY(t),centerZ(t)-ct.z*factor);renderedHeight=sz.y*factor+visualY(t);
     }
     if((t.Texture&&p.material.map)||t.CustomMaterial){group.traverse(o=>{if(o.isMesh){const change=m=>{const c=m.clone();if(t.Texture&&p.material.map){c.map=p.material.map;c.color?.set('#ffffff')}if(t.CustomMaterial){if('roughness' in c)c.roughness=t.Roughness;if('metalness' in c)c.metalness=t.Metalness}c.needsUpdate=true;materials.add(c);return c};o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)}})}
-    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;if(boundaryFitError!==null){boundaryCustomLoaded++;boundaryFitMaxError=Math.max(boundaryFitMaxError,boundaryFitError);publishBoundaryCounts()}loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
+    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);noteSpatial(t,group);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;if(boundaryFitError!==null){boundaryCustomLoaded++;boundaryFitMaxError=Math.max(boundaryFitMaxError,boundaryFitError);publishBoundaryCounts()}loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
   }catch{failed++;setModelState(t.ID,'asset_budget_or_invalid')}}else{setModelState(t.ID,'no_model')}
- }if(!dead&&!lost){publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<labelTargets))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<labelTargets?' · 标签 '+labels.size+'/'+labelTargets+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(panorama&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
+ }if(!dead&&!lost){publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<labelTargets))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<labelTargets?' · 标签 '+labels.size+'/'+labelTargets+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(floorLevel)status.textContent+=' · '+floorLevel.Name+' · 标高 '+floorDatum+' m · 楼板/剖面示意';if(schematicStoreys)status.textContent+=' · 多楼层体块示意';if(ts.some(t=>officeExterior(t)&&floorSpecs(t).length))status.textContent+=' · 行政楼外观保留三层模型，设计楼层与模型高度可能不一致';if(raisedSupports)status.textContent+=' · 架空支腿示意，未进行结构校核'+(raisedSupportRoadConflicts?'（'+raisedSupportRoadConflicts+' 个设计支腿可能占道，请核对）':'');if((panorama||explicitSpatial)&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
  let partRows=[],partHelper=null,alarmHelpers=[];
  function setupParts(root){root.updateMatrixWorld(true);let branches=root.children.filter(n=>n.name&&!new T.Box3().setFromObject(n).isEmpty());if(branches.length<=1){const inner=[];root.traverse(n=>{if(n!==root&&n.isMesh&&n.name)inner.push(n)});if(inner.length>1)branches=inner}const allBox=new T.Box3().setFromObject(root),allCenter=allBox.getCenter(new T.Vector3()),seen=new Set();partRows=[];for(const n of branches.slice(0,96)){if(seen.has(n.name))continue;seen.add(n.name);const c=new T.Box3().setFromObject(n).getCenter(new T.Vector3()),parent=n.parent||root,direction=parent.worldToLocal(c.clone()).sub(parent.worldToLocal(allCenter.clone()));direction.y=Math.max(0,direction.y)*.45;if(direction.lengthSq()<.001)direction.set(.65,.12,0);const modelSpan=Math.max(...allBox.getSize(new T.Vector3()).toArray()),scale=parent.getWorldScale(new T.Vector3()),spread=modelSpan*.24/Math.max(.01,Math.min(Math.abs(scale.x),Math.abs(scale.y),Math.abs(scale.z)));partRows.push({name:n.name,node:n,origin:n.position.clone(),delta:direction.normalize().multiplyScalar(spread)})}host.dataset.renderPartCount=String(partRows.length);options.onParts?.(partRows.map(p=>p.name))}
  function removeHelper(h){if(h){scene.remove(h);h.geometry.dispose();h.material.dispose()}}
@@ -352,7 +412,7 @@ publishPriority();
  function explode(value){if(!detailView)return;const v=Math.max(0,Math.min(1,Number(value)||0));for(const p of partRows)p.node.position.copy(p.origin).addScaledVector(p.delta,v);scene.updateMatrixWorld(true);partHelper?.update();alarmHelpers.forEach(h=>h.update());host.dataset.explode=String(v);schedule()}
  let start=null,rightStart=null,highlight=null,selectedID=null,focusedID=null;const pointers=new Set();
  function selectTile(id){selectedID=id;if(id)prioritize(id);if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose();highlight=null}const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(body&&!visit&&!detailView){highlight=new T.BoxHelper(body,0x83d8ce);scene.add(highlight)}schedule()}
- function focusTile(id){if(dead||lost)return false;const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(!body)return false;selectTile(id);focusedID=id;interacted=true;body.updateMatrixWorld(true);const box=new T.Box3().setFromObject(body),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());if(!Number.isFinite(size.x+size.y+size.z))return false;ctrl.target.copy(panoramaFrame(T,camera,Math.max(size.x*1.20,1),Math.max(size.z*1.20,1),center.x,center.z,Math.max(box.max.y*1.10,size.y*1.25,1),false));if(visit){camera.near=Math.max(.08,camera.position.distanceTo(ctrl.target)/70);camera.updateProjectionMatrix()}ctrl.update();schedule();return true}
+ function focusTile(id){if(dead||lost)return false;const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(!body)return false;selectTile(id);focusedID=id;interacted=true;body.updateMatrixWorld(true);const box=new T.Box3().setFromObject(body),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());if(!Number.isFinite(size.x+size.y+size.z))return false;ctrl.target.copy(panoramaFrame(T,camera,Math.max(size.x*1.20,1),Math.max(size.z*1.20,1),center.x,center.z,explicitSpatial?Math.max(size.y*1.25,1):Math.max(box.max.y*1.10,size.y*1.25,1),false,explicitSpatial?box.min.y:0));if(visit){camera.near=Math.max(.08,camera.position.distanceTo(ctrl.target)/70);camera.updateProjectionMatrix()}ctrl.update();schedule();return true}
  function hitTest(e){if(dead||lost)return {};const b=r.domElement.getBoundingClientRect(),p=new T.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),ray=new T.Raycaster();ray.setFromCamera(p,camera);const hit=ray.intersectObjects(clickable,true)[0];let o=hit?.object;while(o&&!o.userData.studioTile)o=o.parent;const t=ts.find(t=>t.ID===o?.userData.studioTile);return {t,hit}}function pick(e,open){const {t,hit}=hitTest(e);if(!t)return;if(detailView){let n=hit.object;while(n){const part=partRows.find(x=>x.node===n);if(part){selectPart(part.name);options.onPartSelect?.(part.name);break}n=n.parent}return}selectTile(t.ID);options.onSelect(t,open);schedule()}
  r.domElement.style.cursor='grab';r.domElement.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);if(pointers.size>1&&start)start.moved=true;else if(e.button===0)start={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};if(options.onContextMenu&&e.button===2)rightStart={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};r.domElement.style.cursor='grabbing'});
  r.domElement.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start.moved=true;if(rightStart&&Math.hypot(e.clientX-rightStart.x,e.clientY-rightStart.y)>6)rightStart.moved=true});r.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);start=null;rightStart=null;r.domElement.style.cursor='grab'});r.domElement.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);r.domElement.style.cursor='grab';if(rightStart?.id===e.pointerId){const q=rightStart;rightStart=null;if(!q.moved&&Math.hypot(e.clientX-q.x,e.clientY-q.y)<=6)options.onContextMenu(hitTest(e).t||null,e.clientX,e.clientY)}});if(options.onContextMenu)r.domElement.addEventListener('contextmenu',e=>e.preventDefault());

@@ -163,7 +163,10 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		if top && t.Kind != "equipment" {
 			kind = "workshop"
 		}
-		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Devices: []portableTile{}}
+		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Elevation: t.Elevation, OccupancyHeight: t.OccupancyHeight, RoadClearance: t.RoadClearance, FloorID: t.FloorID, Devices: []portableTile{}}
+		for _, fl := range t.Floors {
+			o.Floors = append(o.Floors, portableFloor{ID: fl.ID, Name: fl.Name, Elevation: fl.Elevation, Height: fl.Height})
+		}
 		if o.Model, e = assetRef(t.Model, "model"); e != nil {
 			return o, e
 		}

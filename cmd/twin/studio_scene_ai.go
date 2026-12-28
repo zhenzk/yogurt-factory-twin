@@ -158,6 +158,9 @@ func (s *Server) sceneAIContextUsing(a *studioAI, id string, in sceneAIRequest) 
 		found := false
 		for _, t := range f.Workshops {
 			if t.ID == in.WorkshopID && t.Kind != "equipment" {
+				if len(t.Floors) > 0 {
+					return out, draftError(422, "AI 组态暂不支持楼层范围；请切换指定楼层并手工编辑")
+				}
 				tiles = t.Devices
 				found = true
 				break
@@ -165,6 +168,11 @@ func (s *Server) sceneAIContextUsing(a *studioAI, id string, in sceneAIRequest) 
 		}
 		if !found {
 			return out, draftError(404, "车间不存在")
+		}
+	}
+	for _, t := range tiles {
+		if t.Elevation != 0 || t.OccupancyHeight != 0 || t.RoadClearance != 0 || len(t.Floors) > 0 || t.FloorID != "" {
+			return out, draftError(422, "AI 组态暂不支持标高或楼层规划，请使用手工场景编辑")
 		}
 	}
 	if in.SelectedIDs != nil && len(in.SelectedIDs) == 0 {

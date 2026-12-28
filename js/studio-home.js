@@ -68,7 +68,7 @@ async function loadExample(){
    map.append(make('div',v?'正在打开大屏预览…':'示例尚未发布','example-map-placeholder'));
    const title=make('div',null,'example-title');title.append(make('h2',d.Name||'酸奶教学工厂'),badge('教学示意 · 非实际工厂','draft'),badge(v?'已发布 V'+v:'尚未发布',v?'runtime':'neutral'));info.append(title);
    info.append(make('p','查看完整厂区、车间、设备及数据点位，体验与新建工厂相同的三维运行和组态流程。','muted'));
-   const metrics=make('dl',null,'example-metrics');for(const [label,n] of [['车间 / 区域',d.WorkshopCount],['设备',d.DeviceCount],['点位绑定',d.BindingCount],['唯一点位',d.UniquePointCount]]){const row=make('div');row.append(make('dt',label),make('dd',metricValue(n)));metrics.append(row)}info.append(metrics);
+   const metrics=make('dl',null,'example-metrics');for(const [label,n] of [['车间 / 区域',d.WorkshopCount],['设备 / 功能区',d.DeviceCount],['点位绑定',d.BindingCount],['唯一点位',d.UniquePointCount]]){const row=make('div');row.append(make('dt',label),make('dd',metricValue(n)));metrics.append(row)}info.append(metrics);
    info.append(make('p',demo?'当前为演示模式，运行值与告警均是模拟数据，不代表现场。':'当前为正式模式，示例只展示教学布局和点位配置，不生成模拟值或告警。','example-data-note'));
    const actions=make('div',null,'example-actions');
    if(v){const a=link('查看示例工厂',runtimeURL(d.FactoryID),'button primary');a.id='exampleOpen';actions.append(a)}else {const disabled=make('button','示例尚未发布');disabled.disabled=true;actions.append(disabled)}

@@ -20,6 +20,7 @@ import (
 const (
 	portableVersion         = 1
 	portableGeometryVersion = 2
+	portableSpatialVersion  = 3
 	portableFormat          = "studio-portable-project"
 	portableMaxArchive      = 128 << 20
 	portableMaxAssetsBytes  = 96 << 20
@@ -45,15 +46,25 @@ type portableTile struct {
 	CustomMaterial                           bool
 	// V2 carries editable positioning and the within-workshop design graph.
 	// Do not carry source object/device names as private IDs or any point metadata.
-	NativeModel     bool                 `json:",omitempty"`
-	PositionOffsetX float64              `json:",omitempty"`
-	PositionOffsetZ float64              `json:",omitempty"`
-	CenterOffsetX   float64              `json:",omitempty"`
-	CenterOffsetZ   float64              `json:",omitempty"`
-	Connections     []portableConnection `json:",omitempty"`
-	Flat            bool                 `json:",omitempty"`
-	LocalBounds     bool                 `json:",omitempty"`
-	AreaKind        string               `json:",omitempty"`
+	NativeModel                               bool                 `json:",omitempty"`
+	PositionOffsetX                           float64              `json:",omitempty"`
+	PositionOffsetZ                           float64              `json:",omitempty"`
+	CenterOffsetX                             float64              `json:",omitempty"`
+	CenterOffsetZ                             float64              `json:",omitempty"`
+	Connections                               []portableConnection `json:",omitempty"`
+	Flat                                      bool                 `json:",omitempty"`
+	LocalBounds                               bool                 `json:",omitempty"`
+	AreaKind                                  string               `json:",omitempty"`
+	Elevation, OccupancyHeight, RoadClearance float64              `json:",omitempty"`
+	Floors                                    []portableFloor      `json:",omitempty"`
+	FloorID                                   string               `json:",omitempty"`
+}
+
+// V3 permits geometry only. Floor IDs are scoped to their own workshop; no
+// runtime data, point binding, source ID or visit approval travels here.
+type portableFloor struct {
+	ID, Name          string
+	Elevation, Height float64
 }
 type portableConnection struct{ From, To, Kind string }
 type portableBaseMap struct {
@@ -126,8 +137,12 @@ func portableWarnings() []string {
 }
 func portablePackageSummary(m portableManifest) portableSummary {
 	p := portableSummary{PackageVersion: m.PackageVersion, Name: m.Factory.Name, Sample: m.Sample, AssetCount: len(m.Assets), VisitDraft: m.VisitDraft != nil, Warnings: portableWarnings()}
-	if m.PackageVersion == portableGeometryVersion {
+	if m.PackageVersion >= portableGeometryVersion {
 		p.Warnings = append(p.Warnings, "版本2保留模型原始尺寸、中心偏移与示意连线；导入会重建对象编号并重新连接。旧版本 Studio 仅支持版本1，请升级后导入。点位及原历史标识不会随项目复制。")
+	}
+
+	if m.PackageVersion == portableSpatialVersion {
+		p.Warnings = append(p.Warnings, "版本3保留竖向规划占用、楼层和设备所属楼层；导入到新工厂，旧版本 Studio 不支持版本3，请升级。")
 	}
 
 	for _, t := range m.Factory.Workshops {
@@ -190,14 +205,16 @@ func portableAssetBytesOK(a portableAsset, b []byte) error {
 // value from silently becoming a zero value in Go. No generic metadata bags.
 var portableKeys = func() map[string]bool {
 	keys := map[string]bool{}
-	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ PositionOffsetX PositionOffsetZ Connections From To Flat AreaKind LocalBounds BaseMap Asset Opacity Locked ShowOnScreen") {
+	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ PositionOffsetX PositionOffsetZ Connections From To Flat AreaKind LocalBounds BaseMap Asset Opacity Locked ShowOnScreen Elevation OccupancyHeight RoadClearance Floors FloorID ID Height") {
 		keys[k] = true
 	}
 	return keys
 }()
 
-func portableScanJSON(raw []byte) error { return portableScanJSONVersioned(raw, true) }
-func portableScanJSONVersioned(raw []byte, geometry bool) error {
+func portableScanJSON(raw []byte) error {
+	return portableScanJSONVersioned(raw, portableSpatialVersion)
+}
+func portableScanJSONVersioned(raw []byte, version int) error {
 	if len(raw) == 0 || len(raw) > portableMaxManifest || !utf8.Valid(raw) {
 		return errors.New("清单 UTF-8 或长度无效")
 	}
@@ -230,7 +247,7 @@ func portableScanJSONVersioned(raw []byte, geometry bool) error {
 			for d.More() {
 				k, e := d.Token()
 				key, ok := k.(string)
-				if e != nil || !ok || !portableKeys[key] || seen[key] || !geometry && portableGeometryKey(key) {
+				if e != nil || !ok || !portableKeys[key] || seen[key] || version < portableGeometryVersion && portableGeometryKey(key) || version < portableSpatialVersion && portableSpatialKey(key) {
 					return errors.New("清单含重复、未知或大小写错误的字段")
 				}
 				seen[key] = true
@@ -272,7 +289,27 @@ func portableGeometryKey(key string) bool {
 	}
 	return false
 }
-func portableSupportsVersion(v int) bool { return v == portableVersion || v == portableGeometryVersion }
+func portableSpatialKey(key string) bool {
+	switch key {
+	case "Elevation", "OccupancyHeight", "RoadClearance", "Floors", "FloorID", "ID", "Height":
+		return true
+	}
+	return false
+}
+func portableSupportsVersion(v int) bool {
+	return v == portableVersion || v == portableGeometryVersion || v == portableSpatialVersion
+}
+func portableUsesSpatial(t portableTile) bool {
+	if t.Elevation != 0 || t.OccupancyHeight != 0 || t.RoadClearance != 0 || len(t.Floors) > 0 || t.FloorID != "" {
+		return true
+	}
+	for _, child := range t.Devices {
+		if portableUsesSpatial(child) {
+			return true
+		}
+	}
+	return false
+}
 func portableUsesGeometry(t portableTile) bool {
 	if t.NativeModel || t.Flat || t.AreaKind != "" || t.LocalBounds || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || t.PositionOffsetX != 0 || t.PositionOffsetZ != 0 || len(t.Connections) > 0 {
 		return true
@@ -285,26 +322,27 @@ func portableUsesGeometry(t portableTile) bool {
 	return false
 }
 func portableTileVersion(t StudioTile) int {
+	v := portableVersion
 	if t.NativeModel || t.Flat || t.AreaKind != "" || t.LocalBounds || t.CenterOffsetX != 0 || t.CenterOffsetZ != 0 || t.PositionOffsetX != 0 || t.PositionOffsetZ != 0 || len(t.Connections) > 0 {
-		return portableGeometryVersion
+		v = portableGeometryVersion
+	}
+	if t.Elevation != 0 || t.OccupancyHeight != 0 || t.RoadClearance != 0 || len(t.Floors) > 0 || t.FloorID != "" {
+		v = portableSpatialVersion
 	}
 	for _, child := range t.Devices {
-		if portableTileVersion(child) == portableGeometryVersion {
-			return portableGeometryVersion
-		}
+		v = max(v, portableTileVersion(child))
 	}
-	return portableVersion
+	return v
 }
 func portableFactoryVersion(f StudioFactory) int {
+	v := portableVersion
 	if len(f.Connections) > 0 || f.BaseMap != nil {
-		return portableGeometryVersion
+		v = portableGeometryVersion
 	}
 	for _, t := range f.Workshops {
-		if portableTileVersion(t) == portableGeometryVersion {
-			return portableGeometryVersion
-		}
+		v = max(v, portableTileVersion(t))
 	}
-	return portableVersion
+	return v
 }
 func portableDecodeManifest(raw []byte) (portableManifest, error) {
 	var m portableManifest
@@ -323,9 +361,9 @@ func portableDecodeManifest(raw []byte) (portableManifest, error) {
 	if m.Format != portableFormat || !portableSupportsVersion(m.PackageVersion) {
 		return m, errors.New("不支持的项目包格式/版本")
 	}
-	if m.PackageVersion == portableVersion {
-		if e := portableScanJSONVersioned(raw, false); e != nil {
-			return m, errors.New("版本1工程包不能包含版本2位置或连接字段")
+	if m.PackageVersion < portableSpatialVersion {
+		if e := portableScanJSONVersioned(raw, m.PackageVersion); e != nil {
+			return m, errors.New("旧版本工程包不能包含更高版本的几何或楼层字段")
 		}
 	}
 	if m.Assets == nil || m.Factory.Workshops == nil {
@@ -363,7 +401,10 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 		if t.Model != "" && assetIDs[t.Model] == "" || t.Texture != "" && assetIDs[t.Texture] == "" {
 			return StudioTile{}, errors.New("对象模型或贴图项目包引用无效")
 		}
-		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Devices: []StudioTile{}, Points: []StudioPoint{}}
+		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, PositionOffsetX: t.PositionOffsetX, PositionOffsetZ: t.PositionOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, LocalBounds: t.LocalBounds, Elevation: t.Elevation, OccupancyHeight: t.OccupancyHeight, RoadClearance: t.RoadClearance, FloorID: t.FloorID, Devices: []StudioTile{}, Points: []StudioPoint{}}
+		for _, fl := range t.Floors {
+			o.Floors = append(o.Floors, StudioFloor{ID: fl.ID, Name: fl.Name, Elevation: fl.Elevation, Height: fl.Height})
+		}
 		for _, d := range t.Devices {
 			child, e := tile(d)
 			if e != nil {
@@ -473,6 +514,13 @@ func portableValidateManifest(m portableManifest) error {
 		for _, t := range m.Factory.Workshops {
 			if portableUsesGeometry(t) {
 				return errors.New("版本1工程包不能包含版本2位置或连接字段")
+			}
+		}
+	}
+	if m.PackageVersion < portableSpatialVersion {
+		for _, t := range m.Factory.Workshops {
+			if portableUsesSpatial(t) {
+				return errors.New("旧版本工程包不能包含标高或楼层")
 			}
 		}
 	}

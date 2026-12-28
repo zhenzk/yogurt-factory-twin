@@ -68,7 +68,7 @@ func studioBoundaryPorts(t StudioTile, f studioFootprint) [2]studioBoundaryPort 
 // the shared end, never an overlapping short/square object or crossing middle.
 // This is an editor footprint allowance, not a structural/engineering joint.
 func studioBoundaryEndJoint(a, b StudioTile, f, g studioFootprint) bool {
-	if !studioIsBoundary(a) || !studioIsBoundary(b) || (a.ID != "" && a.ID == b.ID) {
+	if !studioIsBoundary(a) || !studioIsBoundary(b) || (a.ID != "" && a.ID == b.ID) || math.Abs(a.Elevation-b.Elevation) > 1e-6 {
 		return false
 	}
 	aw, bw := min(a.W, a.D), min(b.W, b.D)

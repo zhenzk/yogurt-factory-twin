@@ -499,7 +499,7 @@ func TestStudioSchemaArchiveAccountsRejectUnexpectedV4(t *testing.T) {
 	}
 }
 
-func TestStudioSchemaV5ToV6KeepsDocuments(t *testing.T) {
+func TestStudioSchemaV5ToCurrentKeepsDocuments(t *testing.T) {
 	db := schemaTestDB(t)
 	schemaV4Fixture(t, db)
 	for _, table := range studioSchemaV5Tables {
@@ -519,8 +519,8 @@ func TestStudioSchemaV5ToV6KeepsDocuments(t *testing.T) {
 	if e := studioMigrate(db); e != nil {
 		t.Fatal(e)
 	}
-	if schemaVersion(t, db) != 6 {
-		t.Fatal("schema6 not reached")
+	if schemaVersion(t, db) != studioSchemaVersion {
+		t.Fatal("current schema not reached")
 	}
 	for q, want := range map[string]string{"SELECT document FROM studio_factories WHERE id='f'": "draft exact", "SELECT document FROM studio_releases WHERE factory_id='f'": "release exact", "SELECT password_hash FROM studio_accounts WHERE username='operator'": "hash", "SELECT creator FROM studio_creation WHERE factory_id='f'": "creator"} {
 		var got string

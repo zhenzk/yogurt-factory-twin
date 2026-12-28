@@ -222,7 +222,27 @@ func sceneFind(f *StudioFactory, id string) *StudioTile {
 	}
 	return nil
 }
+
+// Protocol 1 has no floor scope or floor-aware command addressing. The
+// regular manual draft path is the only path that edits explicit floor devices.
+func sceneFloorDevice(f *StudioFactory, id string) bool {
+	for _, ws := range f.Workshops {
+		if len(ws.Floors) == 0 {
+			continue
+		}
+		for _, d := range ws.Devices {
+			if d.ID == id {
+				return true
+			}
+		}
+	}
+	return false
+}
 func sceneRemove(f *StudioFactory, id string) error {
+	if sceneFloorDevice(f, id) {
+		return errors.New("多楼层设备请切换到指定楼层后手工编辑；批调暂不支持楼层范围")
+	}
+
 	for i := range f.Workshops {
 		t := &f.Workshops[i]
 		if t.ID == id {
@@ -260,6 +280,9 @@ func sceneRemove(f *StudioFactory, id string) error {
 func sceneTarget(f *StudioFactory, id string) (*StudioTile, error) {
 	if !studioIDPattern.MatchString(id) {
 		return nil, errors.New("对象 ID 无效")
+	}
+	if sceneFloorDevice(f, id) {
+		return nil, errors.New("多楼层设备请切换到指定楼层后手工编辑；批调暂不支持楼层范围")
 	}
 	t := sceneFind(f, id)
 	if t == nil {
@@ -378,6 +401,9 @@ func applySceneCommand(f *StudioFactory, raw []byte) (string, error) {
 		if !studioIDPattern.MatchString(c.Tile.ID) || sceneFind(f, c.Tile.ID) != nil {
 			return "", errors.New("新增对象 ID 无效或已存在")
 		}
+		if c.Tile.Elevation != 0 || c.Tile.OccupancyHeight != 0 || c.Tile.RoadClearance != 0 || len(c.Tile.Floors) > 0 || c.Tile.FloorID != "" {
+			return "", errors.New("标高与楼层请通过手工场景编辑配置；批调协议暂不支持")
+		}
 		if len(c.Tile.Devices) > 0 {
 			return "", errors.New("新增对象不得包含嵌套设备")
 		}
@@ -393,6 +419,9 @@ func applySceneCommand(f *StudioFactory, raw []byte) (string, error) {
 			}
 			if parent == nil || parent.Kind == "equipment" {
 				return "", errors.New("父对象必须是已存在的顶层车间")
+			}
+			if len(parent.Floors) > 0 {
+				return "", errors.New("请选择指定楼层后手工添加设备；批调暂不支持楼层范围")
 			}
 			parent.Devices = append(parent.Devices, c.Tile)
 		}

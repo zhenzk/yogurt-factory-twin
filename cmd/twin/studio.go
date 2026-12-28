@@ -27,7 +27,7 @@ const studioMaxTotal = 512 << 20
 var studioSlots = make(chan struct{}, 2)
 var studioIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 var studioColorPattern = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
-var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
+var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "officebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
 
 type StudioConnection struct {
 	From, To, Kind string
@@ -41,24 +41,27 @@ type StudioDataTag struct {
 	PointIDs             []string
 }
 type StudioTile struct {
-	ID, Name, Kind                           string
-	X, Z, W, D, Rotation                     int
-	Color, Model, Texture                    string
-	Devices                                  []StudioTile
-	Points                                   []StudioPoint
-	ModelScale, ModelY, Roughness, Metalness float64
-	CustomMaterial                           bool
-	SimMode                                  string
-	SimCycleSec, SimSeed                     int
-	LegacyDeviceID                           string             `json:",omitempty"`
-	PositionOffsetX, PositionOffsetZ         float64            `json:",omitempty"`
-	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
-	NativeModel                              bool               `json:",omitempty"`
-	LocalBounds                              bool               `json:",omitempty"`
-	Flat                                     bool               `json:",omitempty"`
-	AreaKind                                 string             `json:",omitempty"`
-	DataTag                                  *StudioDataTag     `json:",omitempty"`
-	Connections                              []StudioConnection `json:",omitempty"`
+	ID, Name, Kind                            string
+	X, Z, W, D, Rotation                      int
+	Color, Model, Texture                     string
+	Devices                                   []StudioTile
+	Points                                    []StudioPoint
+	ModelScale, ModelY, Roughness, Metalness  float64
+	CustomMaterial                            bool
+	SimMode                                   string
+	SimCycleSec, SimSeed                      int
+	LegacyDeviceID                            string             `json:",omitempty"`
+	PositionOffsetX, PositionOffsetZ          float64            `json:",omitempty"`
+	CenterOffsetX, CenterOffsetZ              float64            `json:",omitempty"`
+	NativeModel                               bool               `json:",omitempty"`
+	LocalBounds                               bool               `json:",omitempty"`
+	Flat                                      bool               `json:",omitempty"`
+	AreaKind                                  string             `json:",omitempty"`
+	DataTag                                   *StudioDataTag     `json:",omitempty"`
+	Connections                               []StudioConnection `json:",omitempty"`
+	Elevation, OccupancyHeight, RoadClearance float64            `json:",omitempty"`
+	Floors                                    []StudioFloor      `json:",omitempty"`
+	FloorID                                   string             `json:",omitempty"`
 }
 
 // StudioBaseMap is a reference image (plan/aerial photo) under the 2D
@@ -160,7 +163,7 @@ func studioIsDecor(t StudioTile) bool {
 	return studioIsVehicle(t)
 }
 func studioOverlapAllowed(a, b StudioTile) bool {
-	return (studioIsDecor(a) && b.Flat) || (studioIsDecor(b) && a.Flat)
+	return studioSpatialOverlapAllowed(a, b)
 }
 func validateStudioDataTag(t StudioTile) error {
 	if t.DataTag == nil {
@@ -229,8 +232,8 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 		}
 		return v == k
 	}
-	var check func([]StudioTile, bool, int, int) error
-	check = func(tiles []StudioTile, ws bool, parentW, parentD int) error {
+	var check func([]StudioTile, bool, int, int, []StudioFloor) error
+	check = func(tiles []StudioTile, ws bool, parentW, parentD int, floors []StudioFloor) error {
 		if !ws && len(tiles) > 250 {
 			return errors.New("每车间最多 250 台设备")
 		}
@@ -245,6 +248,9 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			ids[t.ID] = true
 			if !studioName(t.Name, 80) || !studioColorPattern.MatchString(t.Color) {
 				return errors.New("对象名称或颜色无效")
+			}
+			if e := validateStudioSpatial(t, ws, floors); e != nil {
+				return e
 			}
 			if t.X < -100000 || t.X > 100000 || t.Z < -100000 || t.Z > 100000 || !studioTileDimensionsValid(t, func() float64 {
 				if ws {
@@ -319,6 +325,9 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 			for j := 0; j < i; j++ {
 				u := tiles[j]
+				if !ws && studioFloorID(t, floors) != studioFloorID(u, floors) {
+					continue
+				}
 				if studioFootprintsOverlap(t, u) && !studioOverlapAllowed(t, u) {
 					return fmt.Errorf("%s 与 %s 占地重叠", t.Name, u.Name)
 				}
@@ -331,10 +340,10 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 			if ws && t.Kind != "equipment" {
 				pw, pd := 0, 0
-				if t.LocalBounds {
+				if t.LocalBounds || len(t.Floors) > 0 {
 					pw, pd = int(float64(t.W)*f.CellSize), int(float64(t.D)*f.CellSize)
 				}
-				if e := check(t.Devices, false, pw, pd); e != nil {
+				if e := check(t.Devices, false, pw, pd, t.Floors); e != nil {
 					return e
 				}
 			} else if len(t.Devices) > 0 {
@@ -346,7 +355,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 	if e := validateStudioConnections(f.Connections, f.Workshops); e != nil {
 		return e
 	}
-	return check(f.Workshops, true, 0, 0)
+	return check(f.Workshops, true, 0, 0, nil)
 }
 func studioWriteAccess(r *http.Request) *authErr {
 	_, e := checkWrite(r)
@@ -726,6 +735,8 @@ func studioBuiltinName(stem string) string {
 		return "能源动力房"
 	case "warehousebuilding":
 		return "仓储物流建筑"
+	case "officebuilding":
+		return "三层行政楼（示意）"
 	case "sanitaryskid":
 		return "通用卫生泵阀工艺撬"
 	case "cipdualskid":

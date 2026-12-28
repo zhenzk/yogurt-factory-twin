@@ -43,7 +43,7 @@ var studioDemoConfig = map[string]bool{
 var studioBuiltinNames = []string{
 	"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor",
 	"energybuilding", "factorybuilding", "fermenter", "filler", "homogenizer", "palletizer",
-	"pasteurizer", "silo", "truck", "warehousebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack",
+	"pasteurizer", "silo", "truck", "warehousebuilding", "officebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack",
 }
 
 var studioBuiltinFallbacks = map[string]bool{
@@ -51,6 +51,7 @@ var studioBuiltinFallbacks = map[string]bool{
 	"/assets/glb/car.glb": true, "/assets/glb/chiller.glb": true,
 	"/assets/glb/homogenizer.glb": true, "/assets/glb/pasteurizer.glb": true,
 	"/assets/glb/silo.glb": true, "/assets/glb/truck.glb": true,
+	"/assets/glb/officebuilding.glb": true,
 }
 
 func studioBuiltinPublic(path string) bool {

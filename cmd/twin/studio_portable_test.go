@@ -485,7 +485,7 @@ func TestPortableCanonicalExampleAsOrdinarySample(t *testing.T) {
 	pp := "/api/studio/portable/" + studioExampleID
 	var preview portableSummary
 	portableCall(t, source, "GET", pp+"/preview", admin, "", "", nil, 200, &preview)
-	if preview.PackageVersion != 2 || !preview.Sample || preview.WorkshopCount != 5 || preview.DeviceCount != 24 {
+	if preview.PackageVersion != 3 || !preview.Sample || preview.WorkshopCount != 6 || preview.DeviceCount != 27 {
 		t.Fatal(preview)
 	}
 	raw := portableCall(t, source, "GET", fmt.Sprintf("%s/export?revision=%d&visitRevision=%d", pp, preview.Revision, preview.VisitRevision), admin, "", "", nil, 200, nil).Body.Bytes()
@@ -511,14 +511,24 @@ func TestPortableCanonicalExampleAsOrdinarySample(t *testing.T) {
 	onboardCall(t, target, "GET", "/api/studio/factories/"+result.FactoryID, admin, nil, 200, &dest)
 	count := 0
 	for _, ws := range dest.Workshops {
+		if ws.AreaKind == "office" {
+			if ws.OccupancyHeight != 12 || len(ws.Floors) != 3 || len(ws.Devices) != 3 || ws.Model == "" {
+				t.Fatal("administrative building geometry/floors missing after copy")
+			}
+			for i, floor := range ws.Floors {
+				if floor.Elevation != float64(i*4) || floor.Height != 4 || ws.Devices[i].FloorID != floor.ID {
+					t.Fatal("administrative floor membership or datum lost")
+				}
+			}
+		}
 		for _, d := range ws.Devices {
 			count++
-			if len(d.Points) > 0 || d.LegacyDeviceID != "" || !d.NativeModel {
+			if len(d.Points) > 0 || d.LegacyDeviceID != "" || (ws.AreaKind != "office" && !d.NativeModel) {
 				t.Fatal("unexpected original identifiers or missing geometry")
 			}
 		}
 	}
-	if count != 24 || len(dest.Workshops) != 5 || len(dest.Connections) != len(p.Manifest.Factory.Connections) {
+	if count != 27 || len(dest.Workshops) != 6 || len(dest.Connections) != len(p.Manifest.Factory.Connections) {
 		t.Fatal("canonical geometry lost")
 	}
 	if onboardCount(t, target, "SELECT count(*) FROM studio_release_heads") != 0 {

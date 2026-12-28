@@ -23,8 +23,17 @@ func TestStudioExampleCanonical(t *testing.T) {
 	if e != nil || rel.Version != 1 || h.Generation != 1 {
 		t.Fatalf("release=%+v, head=%+v, error=%v", rel, h, e)
 	}
-	if len(f.Workshops) != 5 || len(f.Connections) != 5 {
+	if len(f.Workshops) != 6 || len(f.Connections) != 5 {
 		t.Fatal("missing regions or top-level links")
+	}
+	annex := f.Workshops[5]
+	if annex.ID != "administration" || annex.Model != "builtin:officebuilding" || annex.OccupancyHeight != 12 || len(annex.Floors) != 3 || len(annex.Devices) != 3 {
+		t.Fatalf("missing office GLB or three separate floor zones: %+v", annex)
+	}
+	for i, fl := range annex.Floors {
+		if fl.Elevation != float64(i*4) || fl.Height != 4 || annex.Devices[i].FloorID != fl.ID {
+			t.Fatalf("floor datum/functional zone mismatch: %+v %+v", fl, annex.Devices[i])
+		}
 	}
 	var original struct {
 		Bindings []struct {
@@ -51,6 +60,12 @@ func TestStudioExampleCanonical(t *testing.T) {
 	for _, ws := range f.Workshops {
 		for _, d := range ws.Devices {
 			devices++
+			if ws.ID == "administration" {
+				if d.LegacyDeviceID != "" || len(d.Points) != 0 || d.FloorID == "" {
+					t.Fatalf("simulated office zone must have no legacy data: %+v", d)
+				}
+				continue
+			}
 			if !d.NativeModel || d.LegacyDeviceID == "" {
 				t.Fatalf("missing equipment model metadata %s", d.ID)
 			}
@@ -79,7 +94,7 @@ func TestStudioExampleCanonical(t *testing.T) {
 			}
 		}
 	}
-	if devices != 24 || total != 304 || len(unique) != 292 {
+	if devices != 27 || total != 304 || len(unique) != 292 {
 		t.Fatalf("counts %d %d %d", devices, total, len(unique))
 	}
 	for k, n := range bindings {
@@ -89,7 +104,7 @@ func TestStudioExampleCanonical(t *testing.T) {
 	}
 	var meta map[string]any
 	onboardCall(t, s, "GET", "/api/studio/example", "onboard-view", nil, 200, &meta)
-	if meta["BindingCount"] != float64(304) || meta["UniquePointCount"] != float64(292) {
+	if meta["WorkshopCount"] != float64(6) || meta["DeviceCount"] != float64(27) || meta["BindingCount"] != float64(304) || meta["UniquePointCount"] != float64(292) {
 		t.Fatalf("example metadata %+v", meta)
 	}
 	var list struct{ Factories []any }
@@ -160,10 +175,22 @@ func TestStudioExampleLegacyPreservedAndNewBounds(t *testing.T) {
 	if e := json.Unmarshal([]byte(raw), &f); e != nil {
 		t.Fatal(e)
 	}
-	for i := range f.Workshops {
-		if !f.Workshops[i].LocalBounds {
+	if len(f.Workshops) != 6 || f.Workshops[5].ID != "administration" || len(f.Workshops[5].Floors) != 3 {
+		t.Fatal("new sample must include three-storey annex")
+	}
+	for _, ws := range f.Workshops {
+		if !ws.LocalBounds {
 			t.Fatal("fresh sample must be bounded")
 		}
+	}
+	// Historical fixture predates elevation/floors; use the original embedded
+	// five-zone document, not a fresh seed that already has a changed annex.
+	f = StudioFactory{}
+	if e := json.Unmarshal(studioExampleJSON, &f); e != nil {
+		t.Fatal(e)
+	}
+	for i := range f.Workshops {
+		f.Workshops[i].LocalBounds = true
 		for j := range f.Workshops[i].Devices {
 			f.Workshops[i].Devices[j].X -= 20
 			f.Workshops[i].Devices[j].Z -= 10
