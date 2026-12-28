@@ -27,7 +27,8 @@ function createPreview(host,options){
  const camera=new T.PerspectiveCamera(42,1,.1,10000000),ctrl=new T.OrbitControls(camera,r.domElement);ctrl.enableDamping=false;ctrl.maxPolarAngle=Math.PI*.49;
  scene.add(new T.HemisphereLight(visit?0xf5f8fd:0xe0e7eb,visit?0x9aab94:0x3c4a51,visit?2.2:2.0));const sun=new T.DirectionalLight(visit?0xfff4e3:0xffecdf,visit?3.1:2.6);sun.position.set(10,30,15);scene.add(sun);
  const ts=options.tiles,unit=options.unit;
- const longArea=t=>t.AreaKind==='piperack'||t.AreaKind==='trestle',linearArea=t=>['piperack','trestle','fence','wall','road','gate'].includes(t.AreaKind);
+ const noSceneLabel=t=>['lamp','tree','fence','wall','gate','chimney','pool','vehicle','charger','windturbine','solar','solarcarport'].includes(t.AreaKind),labelTargets=ts.filter(t=>!noSceneLabel(t)).length;
+ const longArea=t=>t.AreaKind==='piperack'||t.AreaKind==='trestle',boundaryArea=t=>t.Kind!=='equipment'&&(t.AreaKind==='fence'||t.AreaKind==='wall'),stripArea=t=>longArea(t)||boundaryArea(t),linearArea=t=>['piperack','trestle','fence','wall','road','gate'].includes(t.AreaKind);
  const offsetX=t=>(t.CenterOffsetX||0)+(t.PositionOffsetX||0),offsetZ=t=>(t.CenterOffsetZ||0)+(t.PositionOffsetZ||0);
  // A seam is a display-only match between two opposite, exactly coincident ends.
  // Neighbour buckets tolerate rounding at a boundary; crowded/ambiguous buckets
@@ -57,6 +58,58 @@ function createPreview(host,options){
  function setJoint(end,owned){let j=linearJoints.get(end.id);if(!j){j=new Map();linearJoints.set(end.id,j)}j.set(end.sign,owned?'owner':'omit')}
  for(const end of endpoints){const other=oppositeEnd(end);if(!other||end.id>=other.id||oppositeEnd(other)!==end)continue;setJoint(end,true);setJoint(other,false);jointCount++}
  host.dataset.renderLinearJoints=String(jointCount);
+ // Boundary connections are design endpoints, not Boolean welding of geometry.
+ // Exact cell-space port coincidence, a >=45° included angle and unique pair
+ // match the planner validation. Match all wall/fence classes by category, even
+ // custom GLBs; unlike pipe racks, width/height may independently differ.
+ const boundaryBuckets=new Map(),boundaryEnds=[],boundaryJoints=new Map(),boundaryPairs=[];
+ for(const t of ts){if(!boundaryArea(t)||boundaryEnds.length>=6000)continue;
+  const alongX=t.W>=t.D,len=Math.max(t.W,t.D),short=Math.min(t.W,t.D),a=(t.Rotation||0)*Math.PI/180,
+   ux=alongX?Math.cos(a):Math.sin(a),uz=alongX?-Math.sin(a):Math.cos(a),cx=t.X+t.W/2+offsetX(t),cz=t.Z+t.D/2+offsetZ(t);
+  if(![len,short,ux,uz,cx,cz].every(Number.isFinite)||len<=0||short<=0)continue;
+  for(const sign of [-1,1]){const x=cx+sign*ux*len/2,z=cz+sign*uz*len/2,ix=Math.floor(x/jointTol),iz=Math.floor(z/jointTol);
+   if(!Number.isSafeInteger(ix)||!Number.isSafeInteger(iz))continue;
+   const e={id:String(t.ID),tile:t,sign,x,z,dx:sign*ux,dz:sign*uz,ix,iz,len,short};boundaryEnds.push(e);
+   const key=ix+'|'+iz,bucket=boundaryBuckets.get(key);if(bucket){if(bucket.length<3)bucket.push(e)}else boundaryBuckets.set(key,[e]);
+  }
+ }
+ function uniqueBoundaryEnd(end){let other=null;
+  for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++){const bucket=boundaryBuckets.get((end.ix+x)+'|'+(end.iz+z));if(!bucket)continue;
+   if(bucket.length>=3)return null;
+   for(const e of bucket){if(e.id===end.id||Math.hypot(e.x-end.x,e.z-end.z)>jointTol)continue;if(other)return null;other=e}
+  }
+  if(!other||end.dx*other.dx+end.dz*other.dz>Math.SQRT1_2+1e-8||Math.min(end.len,other.len)+jointTol<2*Math.max(end.short,other.short))return null;
+  return other;
+ }
+ function setBoundaryJoint(e,spec){let j=boundaryJoints.get(e.id);if(!j){j=new Map();boundaryJoints.set(e.id,j)}j.set(e.sign,spec)}
+ const boundaryTop=e=>(e.tile.ModelY||0)+(e.tile.AreaKind==='wall'?2.2:1.6)*(e.tile.ModelScale||1);
+ function coversBoundaryHeight(owner,other){return (owner.tile.ModelY||0)<=(other.tile.ModelY||0)+jointTol&&boundaryTop(owner)+jointTol>=boundaryTop(other)}
+ function boundaryThickness(e){return Math.min(e.short*unit,e.tile.AreaKind==='wall'?.35:.12)}
+ let boundaryCustomCount=0,boundaryOmittedCount=0,boundaryCapCount=0,boundaryCustomLoaded=0,boundaryFitMaxError=0;
+ for(const end of boundaryEnds){const other=uniqueBoundaryEnd(end);if(!other||end.id>=other.id||uniqueBoundaryEnd(other)!==end)continue;
+  boundaryPairs.push([end,other]);
+  // Uploaded geometry is untouched; its bounding box fits the planned strip.
+  // A decorative end piece need not be physically centered, so no geometry is
+  // removed or a fictitious connector added on a custom model's behalf.
+  if(end.tile.Model||other.tile.Model){boundaryCustomCount++;continue}
+  const bothFences=end.tile.AreaKind==='fence'&&other.tile.AreaKind==='fence';
+  if(bothFences){const owner=coversBoundaryHeight(end,other)?end:coversBoundaryHeight(other,end)?other:null;
+   if(owner){const omitted=owner===end?other:end;setBoundaryJoint(omitted,{omit:true});boundaryOmittedCount++}
+  }else{
+   const walls=[end,other].filter(e=>e.tile.AreaKind==='wall');walls.sort((a,b)=>boundaryTop(b)-boundaryTop(a)||a.id.localeCompare(b.id));
+   const owner=walls[0],partner=owner===end?other:end,angle=end.dx*other.dx+end.dz*other.dz;
+   // A small round cap closes the outside notch at a wall corner. Straight
+   // wall-wall joins already touch; the mixed wall/fence endpoint gets a cap.
+   if(angle>-.99999999||partner.tile.AreaKind==='fence'){
+    const radius=Math.max(boundaryThickness(owner),boundaryThickness(partner))*.5;
+    setBoundaryJoint(owner,{cap:radius});boundaryCapCount++;
+    if(partner.tile.AreaKind==='fence'&&coversBoundaryHeight(owner,partner)){setBoundaryJoint(partner,{omit:true});boundaryOmittedCount++}
+   }
+  }
+ }
+ function publishBoundaryCounts(){host.dataset.renderBoundaryJoints=String(boundaryPairs.length);host.dataset.renderBoundaryCustomJoints=String(boundaryCustomCount);host.dataset.renderBoundaryOmittedPosts=String(boundaryOmittedCount);host.dataset.renderBoundaryCornerCaps=String(boundaryCapCount);host.dataset.renderBoundaryCustomLoaded=String(boundaryCustomLoaded);host.dataset.renderBoundaryModelFitMaxError=String(boundaryFitMaxError)}
+ publishBoundaryCounts();
+
  // Long strips retain local W/D and the offset centre; world extents must include rotation.
  function footprint(t){if(!linearArea(t)){const x=t.X+offsetX(t),z=t.Z+offsetZ(t);return [x,z,x+t.W,z+t.D]}
   const a=(t.Rotation||0)*Math.PI/180,c=Math.abs(Math.cos(a)),s=Math.abs(Math.sin(a)),x=t.X+t.W/2+offsetX(t),z=t.Z+t.D/2+offsetZ(t),hx=(t.W*c+t.D*s)/2,hz=(t.W*s+t.D*c)/2;
@@ -149,9 +202,13 @@ function createPreview(host,options){
   const box=(bw,bh,bd,c,x=0,y=0,z=0)=>{const m=new T.Mesh(new T.BoxGeometry(bw,bh,bd),mat(c));m.position.set(x,y,z);g.add(m);return m};
   const cyl=(rt,rb,h,c,x=0,y=0,z=0,seg=14)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),mat(c));m.position.set(x,y,z);g.add(m);return m};
   const kind=t.AreaKind;
-  if(kind==='fence'||kind==='wall'){const h=kind==='wall'?2.2:1.6,long=Math.max(w,d),alongX=w>=d;
-    if(kind==='wall'){box(alongX?w:.35,h,alongX?.35:d,t.Color,0,h/2,0)}
-    else{const n=Math.max(2,Math.round(long/2));for(let i=0;i<=n;i++){const a=-long/2+long*i/n;box(.12,h,.12,'#6d7a80',alongX?a:0,h/2,alongX?0:a)}for(const ry of [h*.45,h*.9])box(alongX?w:.06,.07,alongX?.06:d,'#8b979d',0,ry,0)}}
+  if(kind==='fence'||kind==='wall'){const h=kind==='wall'?2.2:1.6,long=Math.max(w,d),short=Math.min(w,d),alongX=w>=d,joint=boundaryJoints.get(String(t.ID));
+    if(kind==='wall'){const thick=Math.min(short,.35);box(alongX?w:thick,h,alongX?thick:d,t.Color,0,h/2,0);
+      for(const sign of [-1,1]){const cap=joint?.get(sign)?.cap;if(cap){const a=sign*long/2,capHeight=h+.025;cyl(cap,cap,capHeight,t.Color,alongX?a:0,capHeight/2,alongX?0:a,16)}}}
+    else{const n=Math.min(256,Math.max(2,Math.round(long/2))),post=Math.min(short,.12),rail=Math.min(short,.06),points=[];
+      for(let i=0;i<=n;i++){const sign=i===0?-1:i===n?1:0;if(sign&&joint?.get(sign)?.omit)continue;const a=-long/2+long*i/n;points.push([alongX?a:0,h/2,alongX?0:a])}
+      if(points.length){const posts=new T.InstancedMesh(new T.BoxGeometry(post,h,post),mat('#6d7a80'),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>posts.setMatrixAt(i,tmp.makeTranslation(x,y,z)));posts.instanceMatrix.needsUpdate=true;posts.computeBoundingBox();posts.computeBoundingSphere();g.add(posts)}
+      for(const ry of [h*.45,h*.9])box(alongX?w:rail,.07,alongX?rail:d,'#8b979d',0,ry,0)}}
   else if(kind==='gate'){const alongX=w>=d,span=(alongX?w:d)/2-.4;
     for(const sgn of [-1,1])box(.5,3.4,.5,'#7d8a91',alongX?sgn*span:0,1.7,alongX?0:sgn*span);
     box(alongX?w:.4,.5,alongX?.4:d,'#5d6d75',0,3.5,0);
@@ -197,14 +254,14 @@ else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.ma
       cyl(r*1.01,r*1.01,.18,'#93a3ab',px,3,0,20);cyl(r*1.01,r*1.01,.18,'#93a3ab',px,6.4,0,20)}}
   else if(kind==='charger'){box(.7,1.5,.45,'#3f9e8f',0,.75,0);box(.45,.55,.06,'#dff5ef',0,1.05,.26);box(.8,.14,.6,'#2c3a40',0,.07,0)}
   else return null;
-  g.rotation.y=t.Rotation*Math.PI/180;if(longArea(t))g.scale.set(1,t.ModelScale||1,1);else g.scale.setScalar(t.ModelScale||1);
+  g.rotation.y=t.Rotation*Math.PI/180;if(stripArea(t))g.scale.set(1,t.ModelScale||1,1);else g.scale.setScalar(t.ModelScale||1);
   g.position.set(centerX(t),t.ModelY||0,centerZ(t));
   if(visit)g.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(visitShadowCasters<80){o.castShadow=true;visitShadowCasters++}}});
-  if(longArea(t)){const cost=geometryCost(g);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.updateMatrixWorld(true);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(g).max.y)}scene.add(g);mark(g,t);return g;
+  if(stripArea(t)){const cost=geometryCost(g);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){disposeObject(g);return null}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;g.updateMatrixWorld(true);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(g).max.y)}scene.add(g);mark(g,t);return g;
  }
- function placeholder(t){const shrink=longArea(t)?1:.92,w=t.W*unit*shrink,d=t.D*unit*shrink;
+ function placeholder(t){const shrink=stripArea(t)?1:.92,w=t.W*unit*shrink,d=t.D*unit*shrink;
   if(!t.Model){const dec=areaDecor(t,w,d);if(dec)return dec}
-  const h=t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=t.Rotation*Math.PI/180;if(longArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(t.ModelScale||1)+(t.ModelY||0),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);return m}
+  const h=t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=t.Rotation*Math.PI/180;if(stripArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(t.ModelScale||1)+(t.ModelY||0),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);return m}
  const labels=new Map(),arrows=new Map(),lastStates=new Map();
 const stateColors={normal:'#8ac9ae',alarm:'#f47364',offline:'#82919a',stale:'#edbe73',unconnected:'#9aa6ab',unconfigured:'#637781',unconfirmed:'#82919a'};
 const stateTexts={normal:'模拟在线',alarm:'模拟告警',offline:'模拟离线',stale:'模拟陈旧',unconnected:'未接入',unconfigured:'未组态',unconfirmed:'数据待确认'};
@@ -216,10 +273,16 @@ function label(t,h){
  const c=document.createElement('canvas');c.width=256;c.height=96;paintLabel(c,t.Name,'unconfigured',t.DataTag?{Label:t.DataTag.Label,Unit:t.DataTag.Unit,Value:null}:null);
  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false}));const width=panorama?Math.max(unit*.6,Math.min(t.W*unit*.68,Math.max(unit*1.6,t.Flat?9:13))):Math.max(unit*.6,Math.min(t.W*unit*.8,unit*2.1));const tagWidth=visit?width*1.18:width;sprite.scale.set(tagWidth,tagWidth*96/256,1);sprite.position.set(centerX(t),h+width/6,centerZ(t));sprite.renderOrder=9;scene.add(sprite);mark(sprite,t);labels.set(t.ID,sprite)
 }
- // If the full procedural set cannot fit, keep separate supports; a budget
- // placeholder should never cause its visible neighbour to lose a shared post.
- if(jointCount){let stripMeshes=0,stripTriangles=0;for(const t of ts){if(!longArea(t)||t.Model)continue;const l=Math.max(t.W,t.D)*unit,n=Math.min(86,Math.max(2,Math.ceil(l/6)));stripMeshes+=5;stripTriangles+=36*(n+1);if(t.AreaKind==='trestle'){const m=Math.min(172,Math.max(2,Math.ceil(l/3)));stripTriangles+=36+24*(m+1)}else stripTriangles+=144}
- if(stripMeshes>meshBudget||stripTriangles>triangleBudget){linearJoints.clear();jointCount=0;host.dataset.renderLinearJoints='0';host.dataset.renderLinearJointsBudget='limited'}}
+ // Budget conservatively for all procedural strips before omitting a shared
+ // support of either category. A fallback placeholder may not remove its
+ // neighbour's shared post. The same rack/bridge limits apply as before.
+ delete host.dataset.renderLinearJointsBudget;delete host.dataset.renderBoundaryJointsBudget;
+ if(jointCount||boundaryOmittedCount||boundaryCapCount){let meshes=0,triangles=0;
+  for(const t of ts){if(!stripArea(t)||t.Model)continue;const l=Math.max(t.W,t.D)*unit;
+   if(boundaryArea(t)){meshes+=3;triangles+=t.AreaKind==='fence'?12*(Math.min(256,Math.max(2,Math.round(l/2)))+1)+24:12+128}
+   else{const n=Math.min(86,Math.max(2,Math.ceil(l/6)));meshes+=5;triangles+=36*(n+1);if(t.AreaKind==='trestle'){const m=Math.min(172,Math.max(2,Math.ceil(l/3)));triangles+=36+24*(m+1)}else triangles+=144}}
+  if(meshes>meshBudget||triangles>triangleBudget){if(jointCount){linearJoints.clear();jointCount=0;host.dataset.renderLinearJoints='0';host.dataset.renderLinearJointsBudget='limited'}
+   if(boundaryOmittedCount||boundaryCapCount){boundaryJoints.clear();boundaryOmittedCount=boundaryCapCount=0;host.dataset.renderBoundaryJointsBudget='limited';publishBoundaryCounts()}}}
 const objects=ts.map(t=>[t,placeholder(t)]),objectIDs=new Set(ts.map(t=>t.ID)),modelStates=new Map(ts.map(t=>[t.ID,'pending']));
 const initialPriorities=[...new Set(Array.isArray(options.priorityIds)?options.priorityIds.filter(id=>objectIDs.has(id)):[])];
 let prioritySelected=null,queueDirty=true,loaded=0,failed=0,skipped=0,processed=0;const queue=objects.slice(),loadedOrder=[];
@@ -246,32 +309,40 @@ function sortPending(items){
 function setModelState(id,state){modelStates.set(id,state);if(priorityList().includes(id))publishPriority()}
 function publishLoadCounters(){host.dataset.renderModels=String(loaded);host.dataset.renderPlaceholders=String(ts.length-loaded);host.dataset.renderLabels=String(labels.size);host.dataset.renderTriangles=String(budgets.sceneTriangles-triangleBudget);host.dataset.renderPixels=String(budgets.decodedPixels-pixelBudget);host.dataset.renderLoadedIds=JSON.stringify(loadedOrder)}
 publishPriority();
- function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!['lamp','tree','fence','wall','gate','chimney','pool','vehicle','charger','windturbine','solar','solarcarport'].includes(t.AreaKind)).slice(0,budgets.labels))label(t,longArea(t)?new T.Box3().setFromObject(p).max.y:p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
+ function preparePriorityLabels(){const initial=sortPending(queue);queue.splice(0,queue.length,...initial);queueDirty=false;if(!assetPreview){for(const [t,p] of initial.filter(([t])=>!noSceneLabel(t)).slice(0,budgets.labels))label(t,stripArea(t)?new T.Box3().setFromObject(p).max.y:p.position.y*2)}publishLoadCounters();schedule()} (async()=>{await Promise.resolve();if(dead||lost)return;try{const ftex=await texture(options.groundTexture);if(ftex&&!dead){if(options.groundTexture==='builtin:concrete048-color'){ftex.wrapS=ftex.wrapT=T.RepeatWrapping;ftex.repeat.set(Math.max(1,Math.min(128,(maxX-minX)*unit/3)),Math.max(1,Math.min(128,(maxZ-minZ)*unit/3)));ftex.needsUpdate=true}floor.material.map=ftex;floor.material.color.set('#ffffff');floor.material.needsUpdate=true;schedule()}}catch{}
  try{const bm=options.baseMap;if(bm&&bm.Asset&&isFactory&&!dead){const btex=await texture(bm.Asset);if(btex&&!dead){const m=new T.Mesh(new T.PlaneGeometry(bm.W*unit,bm.D*unit),new T.MeshBasicMaterial({map:btex,transparent:true,opacity:Math.max(.05,Math.min(1,bm.Opacity||.55)),depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set((bm.X+bm.W/2)*unit,.02,(bm.Z+bm.D/2)*unit);m.renderOrder=1;scene.add(m);schedule()}}}catch{}
  while(queue.length){if(processed++%4===0)await new Promise(resolve=>setTimeout(resolve,0));if(dead||lost)return;if(queueDirty){const ordered=sortPending(queue);queue.splice(0,queue.length,...ordered);queueDirty=false}const [t,p]=queue.shift();setModelState(t.ID,'loading');
   if(t.Texture&&p.material){try{const tex=await texture(t.Texture);if(tex&&!dead){p.material.map=tex;p.material.color.set('#ffffff');p.material.needsUpdate=true}}catch{failed++}}
   const key=t.Model||(t.Flat||['fence','wall','gate','lamp','tree','pool','chimney','solar','solarcarport','windturbine','coolingtower','wastewater','substation','firepool','piperack','trestle','silos','charger'].includes(t.AreaKind)?'':(!visit&&isFactory&&t.Kind!=='equipment'?'builtin:factorybuilding':''));if(key){if(loaded>=budgets.models){skipped++;setModelState(t.ID,'model_budget');continue}try{const base=await model(key);if(dead||lost)return;const cost=geometryCost(base);if(cost.meshes>meshBudget||cost.triangles>triangleBudget){skipped++;setModelState(t.ID,'geometry_budget');continue}meshBudget-=cost.meshes;triangleBudget-=cost.triangles;const original=new T.Box3().setFromObject(base).getSize(new T.Vector3());if(Number.isFinite(original.x+original.y+original.z)&&original.x>=0&&original.y>=0&&original.z>=0&&Math.max(original.x,original.y,original.z)>0){dimensions.set(t.ID,[original.x,original.z,original.y]);options.onGeometry?.(t.ID,dimensions.get(t.ID))}
-    let group=base.clone(true),renderedHeight;
-    if(longArea(t)){
+    let group=base.clone(true),renderedHeight,boundaryFitError=null;
+    if(stripArea(t)){
       // Design-display fit only: align the model's longer local horizontal axis with the strip,
       // scale local X/Z independently, then rotate the whole result about the configured centre.
       // Width controls vertical proportions, not stretch along the bridge; original GLB metres stay in dimensions().
       const aligned=new T.Group();aligned.add(group);
       if((original.x>=original.z)!==(t.W>=t.D))aligned.rotation.y=Math.PI/2;
       aligned.updateMatrixWorld(true);const b=new T.Box3().setFromObject(aligned),sz=b.getSize(new T.Vector3()),ct=b.getCenter(new T.Vector3());
-      if(!Number.isFinite(sz.x+sz.y+sz.z)||sz.x<.0001||sz.z<.0001)throw Error('Invalid strip model bounds');
-      const sx=t.W*unit/sz.x,szFactor=t.D*unit/sz.z,short=Math.min(t.W,t.D)*unit;
-      const widthFactor=t.W>=t.D?szFactor:sx,sy=Math.min(widthFactor,Math.max(3,Math.min(30,short*2))/Math.max(.001,sz.y))*(t.ModelScale||1);
+      const alongX=t.W>=t.D,short=Math.min(t.W,t.D)*unit;
+      if(!Number.isFinite(sz.x+sz.y+sz.z)||(boundaryArea(t)?(alongX?sz.x:sz.z)<.0001:sz.x<.0001||sz.z<.0001))throw Error('Invalid strip model bounds');
+      // A modeled fence may be a mesh sheet with zero depth. Its real long
+      // axis still reaches both endpoints; a zero short axis cannot be stretched.
+      const sx=sz.x>=.0001?t.W*unit/sz.x:1,szFactor=sz.z>=.0001?t.D*unit/sz.z:1;
+      const widthFactor=alongX?szFactor:sx,sy=Math.min(boundaryArea(t)?1:widthFactor,Math.max(3,Math.min(30,short*2))/Math.max(.001,sz.y))*(t.ModelScale||1);
       const fitted=new T.Group();fitted.add(aligned);aligned.position.set(-ct.x,-b.min.y,-ct.z);fitted.scale.set(sx,sy,szFactor);
+      // Measure the actual fitted local model bounds BEFORE applying the user
+      // world rotation (a world AABB would overestimate a diagonal span).
+      if(boundaryArea(t)){fitted.updateMatrixWorld(true);const fb=new T.Box3().setFromObject(fitted),half=Math.max(t.W,t.D)*unit/2,lo=alongX?fb.min.x:fb.min.z,hi=alongX?fb.max.x:fb.max.z;
+       boundaryFitError=Math.max(Math.abs(lo+half),Math.abs(hi-half));if(!Number.isFinite(boundaryFitError))throw Error('Invalid fitted boundary model')}
+
       group=new T.Group();group.add(fitted);group.rotation.y=t.Rotation*Math.PI/180;group.position.set(centerX(t),t.ModelY||0,centerZ(t));renderedHeight=sz.y*sy+(t.ModelY||0);
     }else{
       group.rotation.y=t.Rotation*Math.PI/180;group.updateMatrixWorld(true);const box=new T.Box3().setFromObject(group);const sz=box.getSize(new T.Vector3()),ct=box.getCenter(new T.Vector3());if(!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=0)throw Error('Invalid model bounds');
       const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const factor=(t.NativeModel?1:k)*(t.ModelScale||1);group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+(t.ModelY||0),centerZ(t)-ct.z*factor);renderedHeight=sz.y*factor+(t.ModelY||0);
     }
     if((t.Texture&&p.material.map)||t.CustomMaterial){group.traverse(o=>{if(o.isMesh){const change=m=>{const c=m.clone();if(t.Texture&&p.material.map){c.map=p.material.map;c.color?.set('#ffffff')}if(t.CustomMaterial){if('roughness' in c)c.roughness=t.Roughness;if('metalness' in c)c.metalness=t.Metalness}c.needsUpdate=true;materials.add(c);return c};o.material=Array.isArray(o.material)?o.material.map(change):change(o.material)}})}
-    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
+    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;if(boundaryFitError!==null){boundaryCustomLoaded++;boundaryFitMaxError=Math.max(boundaryFitMaxError,boundaryFitError);publishBoundaryCounts()}loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
   }catch{failed++;setModelState(t.ID,'asset_budget_or_invalid')}}else{setModelState(t.ID,'no_model')}
- }if(!dead&&!lost){publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<ts.length))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<ts.length?' · 标签 '+labels.size+'/'+ts.length+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(panorama&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
+ }if(!dead&&!lost){publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<labelTargets))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<labelTargets?' · 标签 '+labels.size+'/'+labelTargets+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(panorama&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
  let partRows=[],partHelper=null,alarmHelpers=[];
  function setupParts(root){root.updateMatrixWorld(true);let branches=root.children.filter(n=>n.name&&!new T.Box3().setFromObject(n).isEmpty());if(branches.length<=1){const inner=[];root.traverse(n=>{if(n!==root&&n.isMesh&&n.name)inner.push(n)});if(inner.length>1)branches=inner}const allBox=new T.Box3().setFromObject(root),allCenter=allBox.getCenter(new T.Vector3()),seen=new Set();partRows=[];for(const n of branches.slice(0,96)){if(seen.has(n.name))continue;seen.add(n.name);const c=new T.Box3().setFromObject(n).getCenter(new T.Vector3()),parent=n.parent||root,direction=parent.worldToLocal(c.clone()).sub(parent.worldToLocal(allCenter.clone()));direction.y=Math.max(0,direction.y)*.45;if(direction.lengthSq()<.001)direction.set(.65,.12,0);const modelSpan=Math.max(...allBox.getSize(new T.Vector3()).toArray()),scale=parent.getWorldScale(new T.Vector3()),spread=modelSpan*.24/Math.max(.01,Math.min(Math.abs(scale.x),Math.abs(scale.y),Math.abs(scale.z)));partRows.push({name:n.name,node:n,origin:n.position.clone(),delta:direction.normalize().multiplyScalar(spread)})}host.dataset.renderPartCount=String(partRows.length);options.onParts?.(partRows.map(p=>p.name))}
  function removeHelper(h){if(h){scene.remove(h);h.geometry.dispose();h.material.dispose()}}

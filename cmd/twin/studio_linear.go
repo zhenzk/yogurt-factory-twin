@@ -44,6 +44,50 @@ func studioFootprintOf(t StudioTile) studioFootprint {
 func (f studioFootprint) radius(x, z float64) float64 {
 	return f.hw*math.Abs(x*f.ux+z*f.uz) + f.hd*math.Abs(x*f.vx+z*f.vz)
 }
+
+// Only explicitly classified walls/fences are eligible, including custom GLB
+// area templates. Name, asset source and model height do not determine joints.
+func studioIsBoundary(t StudioTile) bool {
+	return t.Kind != "equipment" && (t.AreaKind == "wall" || t.AreaKind == "fence")
+}
+
+type studioBoundaryPort struct{ x, z, dx, dz float64 }
+
+func studioBoundaryPorts(t StudioTile, f studioFootprint) [2]studioBoundaryPort {
+	dx, dz, half := f.ux, f.uz, f.hw
+	if t.W < t.D {
+		dx, dz, half = f.vx, f.vz, f.hd
+	}
+	return [2]studioBoundaryPort{{f.x - half*dx, f.z - half*dz, -dx, -dz}, {f.x + half*dx, f.z + half*dz, dx, dz}}
+}
+
+// A boundary corner may have a small overlapping footprint, because both
+// rectangular strips end on the same centre-line point. Exempt ONLY a unique
+// coincident endpoint pair with a turn of at least 45 degrees between outward
+// axes. Require sufficiently long/narrow strips so overlap is localized to
+// the shared end, never an overlapping short/square object or crossing middle.
+// This is an editor footprint allowance, not a structural/engineering joint.
+func studioBoundaryEndJoint(a, b StudioTile, f, g studioFootprint) bool {
+	if !studioIsBoundary(a) || !studioIsBoundary(b) || (a.ID != "" && a.ID == b.ID) {
+		return false
+	}
+	aw, bw := min(a.W, a.D), min(b.W, b.D)
+	if aw <= 0 || bw <= 0 || max(a.W, a.D) < 2*max(aw, bw) || max(b.W, b.D) < 2*max(aw, bw) {
+		return false
+	}
+	const tol, angleTol = 1e-6, 1e-8
+	matches, turnOK := 0, false
+	for _, u := range studioBoundaryPorts(a, f) {
+		for _, v := range studioBoundaryPorts(b, g) {
+			if math.Hypot(u.x-v.x, u.z-v.z) <= tol {
+				matches++
+				turnOK = u.dx*v.dx+u.dz*v.dz <= math.Sqrt2/2+angleTol
+			}
+		}
+	}
+	return matches == 1 && turnOK
+}
+
 func studioFootprintsOverlap(a, b StudioTile) bool {
 	if !studioIsLinear(a) && !studioIsLinear(b) && a.PositionOffsetX == 0 && a.PositionOffsetZ == 0 && b.PositionOffsetX == 0 && b.PositionOffsetZ == 0 {
 		return a.X < b.X+b.W && b.X < a.X+a.W && a.Z < b.Z+b.D && b.Z < a.Z+a.D
@@ -55,7 +99,7 @@ func studioFootprintsOverlap(a, b StudioTile) bool {
 			return false
 		}
 	}
-	return true
+	return !studioBoundaryEndJoint(a, b, u, v)
 }
 func studioInsideLocalBounds(t StudioTile, w, d int) bool {
 	if !studioIsLinear(t) && t.PositionOffsetX == 0 && t.PositionOffsetZ == 0 {
