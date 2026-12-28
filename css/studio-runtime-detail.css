@@ -1,5 +1,5 @@
 /* Unified runtime detail: keep navigation reachable over the full-screen scene. */
-.panorama-shell .panorama-top,.panorama-shell.screen-mode .panorama-top{display:flex!important;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.panorama-shell .panorama-top{display:flex!important;align-items:flex-start;gap:10px;flex-wrap:wrap}
 .panorama-shell .runtime-brand,.panorama-shell .runtime-actions{pointer-events:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .panorama-shell .panorama-top #runtimeFind,.panorama-shell .panorama-top #dataBadge,.panorama-shell .panorama-top #copyLink,.panorama-shell .panorama-top #token{display:inline-flex!important}
 .panorama-shell .panorama-top #goConfig:not([hidden]){display:inline-flex!important}.panorama-shell .panorama-top #goConfig[hidden]{display:none!important}
@@ -25,7 +25,9 @@
 .panorama-shell #detailControls label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .panorama-shell #detailControls input{min-width:120px;flex:1}
 .panorama-shell #runtimeWatermark{white-space:normal;max-width:calc(100vw - 28px)}
+.panorama-shell.screen-mode .panorama-top,.panorama-shell.screen-mode .panorama-scene-head,.panorama-shell.screen-mode .panorama-footer{display:none!important}
 .panorama-shell .screen-hint{display:none}
+.panorama-shell.screen-mode:not(.preview-mode) .screen-hint{display:block}
 .connection-editor{margin-top:12px;padding:8px;border-top:1px solid #ccd7e1}
 .connection-editor summary{cursor:pointer;font-weight:600}
 .connection-editor label{display:grid;gap:3px;margin:8px 0}
