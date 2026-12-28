@@ -81,6 +81,7 @@ type studioVisitFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
 	CellSize                                          float64
 	Workshops                                         []studioVisitTile
+	Environment                                       *StudioEnvironment `json:",omitempty"`
 }
 type studioVisitPublicStop struct {
 	StudioVisitStop
@@ -245,7 +246,7 @@ func visitMakeTile(t StudioTile, name, kind string) studioVisitTile {
 // Construct only an explicitly approved projection, preserving route order.
 // For workshop URLs remove all other top-level objects and route metadata.
 func (s *Server) visitProject(q studioRowQuery, f StudioFactory, c StudioVisitConfig, wid string, preview, complete bool) (studioVisitProjection, error) {
-	out := studioVisitProjection{Factory: studioVisitFactory{ID: f.ID, Name: c.Title, Description: c.Intro, GroundColor: f.GroundColor, CellSize: f.CellSize, Workshops: []studioVisitTile{}}, Assets: []StudioAsset{}, Visit: studioVisitCopy{Sample: strings.HasPrefix(f.ID, "sample-"), Title: c.Title, Intro: c.Intro, Photo: c.Photo, Illustrative: c.Illustrative, Stops: []studioVisitPublicStop{}, Route: []string{}}}
+	out := studioVisitProjection{Factory: studioVisitFactory{ID: f.ID, Name: c.Title, Description: c.Intro, GroundColor: f.GroundColor, Environment: f.Environment, CellSize: f.CellSize, Workshops: []studioVisitTile{}}, Assets: []StudioAsset{}, Visit: studioVisitCopy{Sample: strings.HasPrefix(f.ID, "sample-"), Title: c.Title, Intro: c.Intro, Photo: c.Photo, Illustrative: c.Illustrative, Stops: []studioVisitPublicStop{}, Route: []string{}}}
 	if e := visitValidate(c, f, complete); e != nil {
 		return out, e
 	}

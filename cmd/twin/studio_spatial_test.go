@@ -271,8 +271,8 @@ func TestStudioSchemaV6ToV7PreservesDocumentBytes(t *testing.T) {
 	if e := studioMigrate(db); e != nil {
 		t.Fatal(e)
 	}
-	if schemaVersion(t, db) != 7 {
-		t.Fatal("schema7 not reached")
+	if schemaVersion(t, db) != studioSchemaVersion {
+		t.Fatal("current schema not reached")
 	}
 	for q, want := range map[string]string{"SELECT document FROM studio_factories WHERE id='f'": draft, "SELECT document FROM studio_releases WHERE factory_id='f'": published} {
 		var got string

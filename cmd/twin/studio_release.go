@@ -218,8 +218,19 @@ func (s *Server) studioReleaseRoute(w http.ResponseWriter, r *http.Request, p st
 			errJSON(w, 500, "草稿数据损坏")
 			return
 		}
-		if f.BaseMap != nil && !f.BaseMap.ShowOnScreen {
-			f.BaseMap = nil
+		stripMap := f.BaseMap != nil && !f.BaseMap.ShowOnScreen
+		stripGeo := f.GeoReference != nil && !f.GeoReference.ShowOnScreen
+		// Hidden is the editor visibility switch, independent of runtime approval.
+		clearEditorHidden := f.BaseMap != nil && f.BaseMap.Hidden
+		if stripMap || stripGeo || clearEditorHidden {
+			if stripMap {
+				f.BaseMap = nil
+			} else if clearEditorHidden {
+				f.BaseMap.Hidden = false
+			}
+			if stripGeo {
+				f.GeoReference = nil
+			}
 			clean, qe := json.Marshal(f)
 			if qe != nil {
 				errJSON(w, 500, "发布布局生成失败")

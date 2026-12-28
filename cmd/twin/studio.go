@@ -27,7 +27,7 @@ const studioMaxTotal = 512 << 20
 var studioSlots = make(chan struct{}, 2)
 var studioIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 var studioColorPattern = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
-var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "officebuilding", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
+var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "officebuilding", "site-sign", "firehydrant", "landscapetree", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
 
 type StudioConnection struct {
 	From, To, Kind string
@@ -74,14 +74,18 @@ type StudioBaseMap struct {
 	Opacity      float64
 	Locked       bool
 	ShowOnScreen bool
+	Rotation     float64 `json:",omitempty"`
+	Hidden       bool    `json:",omitempty"`
 }
 type StudioFactory struct {
 	ID, Name, Description, GroundColor, GroundTexture string
 	Revision                                          int
 	CellSize                                          float64
 	Workshops                                         []StudioTile
-	Connections                                       []StudioConnection `json:",omitempty"`
-	BaseMap                                           *StudioBaseMap     `json:",omitempty"`
+	Connections                                       []StudioConnection  `json:",omitempty"`
+	BaseMap                                           *StudioBaseMap      `json:",omitempty"`
+	GeoReference                                      *StudioGeoReference `json:",omitempty"`
+	Environment                                       *StudioEnvironment  `json:",omitempty"`
 }
 type StudioAsset struct {
 	ID, Name, Kind string
@@ -157,7 +161,7 @@ func studioIsVehicle(t StudioTile) bool {
 }
 func studioIsDecor(t StudioTile) bool {
 	switch t.AreaKind {
-	case "vehicle", "fence", "wall", "gate", "lamp", "tree", "charger", "windturbine", "solarcarport":
+	case "sign", "hydrant", "vehicle", "fence", "wall", "gate", "lamp", "tree", "charger", "windturbine", "solarcarport":
 		return true
 	}
 	return studioIsVehicle(t)
@@ -198,17 +202,23 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 	if f.GroundTexture != "" && kindLookup(f.GroundTexture) != "texture" {
 		return errors.New("地面贴图不存在")
 	}
+	if e := validateStudioGeo(f); e != nil {
+		return e
+	}
 	if bm := f.BaseMap; bm != nil {
 		if kindLookup(bm.Asset) != "texture" {
 			return errors.New("底图不存在，请重新上传")
 		}
-		for _, v := range []float64{bm.X, bm.Z, bm.W, bm.D, bm.Opacity} {
+		for _, v := range []float64{bm.X, bm.Z, bm.W, bm.D, bm.Opacity, bm.Rotation} {
 			if math.IsNaN(v) || math.IsInf(v, 0) {
 				return errors.New("底图位置或尺寸无效")
 			}
 		}
 		if bm.W < 1 || bm.W > 400 || bm.D < 1 || bm.D > 400 || bm.X < -1000 || bm.X > 1000 || bm.Z < -1000 || bm.Z > 1000 {
 			return errors.New("底图位置或尺寸超出范围")
+		}
+		if bm.Rotation < -180 || bm.Rotation > 180 {
+			return errors.New("底图旋转角须在 ±180° 内")
 		}
 		if bm.Opacity < 0.05 || bm.Opacity > 1 {
 			return errors.New("底图透明度须在 5%–100% 之间")
@@ -299,7 +309,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 				return e
 			}
 			switch t.AreaKind {
-			case "", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard", "solar", "solarcarport", "windturbine", "coolingtower", "boilerhouse", "wastewater", "substation", "firepool", "piperack", "trestle", "silos", "charger":
+			case "", "sign", "hydrant", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard", "solar", "solarcarport", "windturbine", "coolingtower", "boilerhouse", "wastewater", "substation", "firepool", "piperack", "trestle", "silos", "charger":
 			default:
 				return errors.New("无效区域类型")
 			}
@@ -735,6 +745,12 @@ func studioBuiltinName(stem string) string {
 		return "能源动力房"
 	case "warehousebuilding":
 		return "仓储物流建筑"
+	case "site-sign":
+		return "厂区指示牌（示意）"
+	case "firehydrant":
+		return "室外消火栓（示意）"
+	case "landscapetree":
+		return "厂区绿化树（示意）"
 	case "officebuilding":
 		return "三层行政楼（示意）"
 	case "sanitaryskid":

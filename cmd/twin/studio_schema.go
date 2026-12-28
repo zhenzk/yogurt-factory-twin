@@ -9,7 +9,7 @@ import (
 
 // Studio's schema version is independent of the legacy twin database schema.
 // Version 1 adopts the unversioned Studio 0.6 tables without rewriting any data.
-const studioSchemaVersion = 7
+const studioSchemaVersion = 8
 
 type studioSchemaColumn struct {
 	name, kind  string
@@ -344,6 +344,14 @@ func studioMigrate(db *sql.DB) error {
 			return e
 		}
 		version = 7
+	}
+	// V8 adds optional local GIS reference/environment and map rotation to JSON.
+	// No existing documents are rewritten; old executables refuse newer schema.
+	if version == 7 {
+		if _, e = tx.Exec("UPDATE studio_schema SET version=8 WHERE id=1 AND version=7"); e != nil {
+			return e
+		}
+		version = 8
 	}
 	if version != studioSchemaVersion {
 		return fmt.Errorf("unsupported Studio schema version %d", version)

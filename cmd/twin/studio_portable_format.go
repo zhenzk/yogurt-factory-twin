@@ -21,6 +21,7 @@ const (
 	portableVersion         = 1
 	portableGeometryVersion = 2
 	portableSpatialVersion  = 3
+	portableGISVersion      = 4
 	portableFormat          = "studio-portable-project"
 	portableMaxArchive      = 128 << 20
 	portableMaxAssetsBytes  = 96 << 20
@@ -71,13 +72,23 @@ type portableBaseMap struct {
 	Asset                string
 	X, Z, W, D, Opacity  float64
 	Locked, ShowOnScreen bool
+	Rotation             float64 `json:",omitempty"`
+	Hidden               bool    `json:",omitempty"`
 }
+type portableGeoReference struct {
+	CRS                                               string
+	AnchorX, AnchorZ, Latitude, Longitude, NorthAngle float64
+	ShowOnScreen                                      bool
+}
+type portableEnvironment struct{ Preset string }
 type portableFactory struct {
 	Name, Description, GroundColor, GroundTexture string
 	CellSize                                      float64
 	Workshops                                     []portableTile
-	Connections                                   []portableConnection `json:",omitempty"`
-	BaseMap                                       *portableBaseMap     `json:",omitempty"`
+	Connections                                   []portableConnection  `json:",omitempty"`
+	BaseMap                                       *portableBaseMap      `json:",omitempty"`
+	GeoReference                                  *portableGeoReference `json:",omitempty"`
+	Environment                                   *portableEnvironment  `json:",omitempty"`
 }
 type portableVisitStop struct {
 	Key, Name, Purpose, Intro, Photo string
@@ -141,8 +152,11 @@ func portablePackageSummary(m portableManifest) portableSummary {
 		p.Warnings = append(p.Warnings, "版本2保留模型原始尺寸、中心偏移与示意连线；导入会重建对象编号并重新连接。旧版本 Studio 仅支持版本1，请升级后导入。点位及原历史标识不会随项目复制。")
 	}
 
-	if m.PackageVersion == portableSpatialVersion {
+	if m.PackageVersion >= portableSpatialVersion {
 		p.Warnings = append(p.Warnings, "版本3保留竖向规划占用、楼层和设备所属楼层；导入到新工厂，旧版本 Studio 不支持版本3，请升级。")
+	}
+	if m.PackageVersion >= portableGISVersion {
+		p.Warnings = append(p.Warnings, "版本4保留用户设置的地理参考、底图旋转/隐藏及环境预设。地理坐标与底图可能含敏感位置；仅向已授权接收人分享，访客不会收到地理参考或底图。")
 	}
 
 	for _, t := range m.Factory.Workshops {
@@ -205,14 +219,14 @@ func portableAssetBytesOK(a portableAsset, b []byte) error {
 // value from silently becoming a zero value in Go. No generic metadata bags.
 var portableKeys = func() map[string]bool {
 	keys := map[string]bool{}
-	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ PositionOffsetX PositionOffsetZ Connections From To Flat AreaKind LocalBounds BaseMap Asset Opacity Locked ShowOnScreen Elevation OccupancyHeight RoadClearance Floors FloorID ID Height") {
+	for _, k := range strings.Fields("Format PackageVersion Sample Factory VisitDraft Assets Name Description GroundColor GroundTexture CellSize Workshops Key Kind X Z W D Rotation Color Model Texture Devices ModelScale ModelY Roughness Metalness CustomMaterial Title Intro Photo Illustrative Stops Route Purpose Ref MIME Entry SHA256 Size Builtin NativeModel CenterOffsetX CenterOffsetZ PositionOffsetX PositionOffsetZ Connections From To Flat AreaKind LocalBounds BaseMap Asset Opacity Locked ShowOnScreen Elevation OccupancyHeight RoadClearance Floors FloorID ID Height GeoReference CRS AnchorX AnchorZ Latitude Longitude NorthAngle Environment Preset Hidden") {
 		keys[k] = true
 	}
 	return keys
 }()
 
 func portableScanJSON(raw []byte) error {
-	return portableScanJSONVersioned(raw, portableSpatialVersion)
+	return portableScanJSONVersioned(raw, portableGISVersion)
 }
 func portableScanJSONVersioned(raw []byte, version int) error {
 	if len(raw) == 0 || len(raw) > portableMaxManifest || !utf8.Valid(raw) {
@@ -221,8 +235,8 @@ func portableScanJSONVersioned(raw []byte, version int) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	tokens := 0
-	var scan func(int) error
-	scan = func(depth int) error {
+	var scan func(int, string) error
+	scan = func(depth int, parent string) error {
 		if depth > 20 {
 			return errors.New("清单结构层级超限")
 		}
@@ -247,11 +261,11 @@ func portableScanJSONVersioned(raw []byte, version int) error {
 			for d.More() {
 				k, e := d.Token()
 				key, ok := k.(string)
-				if e != nil || !ok || !portableKeys[key] || seen[key] || version < portableGeometryVersion && portableGeometryKey(key) || version < portableSpatialVersion && portableSpatialKey(key) {
+				if e != nil || !ok || !portableKeys[key] || seen[key] || version < portableGeometryVersion && portableGeometryKey(key) || version < portableSpatialVersion && portableSpatialKey(key) || version < portableGISVersion && (portableGISKey(key) || parent == "BaseMap" && key == "Rotation") {
 					return errors.New("清单含重复、未知或大小写错误的字段")
 				}
 				seen[key] = true
-				if e = scan(depth + 1); e != nil {
+				if e = scan(depth+1, key); e != nil {
 					return e
 				}
 			}
@@ -261,7 +275,7 @@ func portableScanJSONVersioned(raw []byte, version int) error {
 			}
 		case '[':
 			for d.More() {
-				if e = scan(depth + 1); e != nil {
+				if e = scan(depth+1, parent); e != nil {
 					return e
 				}
 			}
@@ -274,7 +288,7 @@ func portableScanJSONVersioned(raw []byte, version int) error {
 		}
 		return nil
 	}
-	if e := scan(0); e != nil {
+	if e := scan(0, ""); e != nil {
 		return e
 	}
 	if _, e := d.Token(); e != io.EOF {
@@ -296,8 +310,18 @@ func portableSpatialKey(key string) bool {
 	}
 	return false
 }
+func portableGISKey(key string) bool {
+	switch key {
+	case "GeoReference", "CRS", "AnchorX", "AnchorZ", "Latitude", "Longitude", "NorthAngle", "Environment", "Preset", "Hidden":
+		return true
+	}
+	return false
+}
+func portableHasGIS(f portableFactory) bool {
+	return f.GeoReference != nil || f.Environment != nil || f.BaseMap != nil && (f.BaseMap.Hidden || f.BaseMap.Rotation != 0)
+}
 func portableSupportsVersion(v int) bool {
-	return v == portableVersion || v == portableGeometryVersion || v == portableSpatialVersion
+	return v == portableVersion || v == portableGeometryVersion || v == portableSpatialVersion || v == portableGISVersion
 }
 func portableUsesSpatial(t portableTile) bool {
 	if t.Elevation != 0 || t.OccupancyHeight != 0 || t.RoadClearance != 0 || len(t.Floors) > 0 || t.FloorID != "" {
@@ -335,6 +359,9 @@ func portableTileVersion(t StudioTile) int {
 	return v
 }
 func portableFactoryVersion(f StudioFactory) int {
+	if f.GeoReference != nil || f.Environment != nil || f.BaseMap != nil && (f.BaseMap.Hidden || f.BaseMap.Rotation != 0) {
+		return portableGISVersion
+	}
 	v := portableVersion
 	if len(f.Connections) > 0 || f.BaseMap != nil {
 		v = portableGeometryVersion
@@ -361,9 +388,9 @@ func portableDecodeManifest(raw []byte) (portableManifest, error) {
 	if m.Format != portableFormat || !portableSupportsVersion(m.PackageVersion) {
 		return m, errors.New("不支持的项目包格式/版本")
 	}
-	if m.PackageVersion < portableSpatialVersion {
+	if m.PackageVersion < portableGISVersion {
 		if e := portableScanJSONVersioned(raw, m.PackageVersion); e != nil {
-			return m, errors.New("旧版本工程包不能包含更高版本的几何或楼层字段")
+			return m, errors.New("旧版本工程包不能包含更高版本的几何、楼层或 GIS 字段")
 		}
 	}
 	if m.Assets == nil || m.Factory.Workshops == nil {
@@ -383,11 +410,19 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 	if !portableTextOK(f.Name, 80, true) || !portableTextOK(f.Description, 1000, false) {
 		return f, nil, errors.New("工厂名称或说明无效")
 	}
+	if g := m.Factory.GeoReference; g != nil {
+		converted := StudioGeoReference(*g)
+		f.GeoReference = &converted
+	}
+	if e := m.Factory.Environment; e != nil {
+		converted := StudioEnvironment(*e)
+		f.Environment = &converted
+	}
 	if b := m.Factory.BaseMap; b != nil {
 		if assetIDs[b.Asset] == "" {
 			return f, nil, errors.New("底图资源引用无效")
 		}
-		f.BaseMap = &StudioBaseMap{Asset: assetIDs[b.Asset], X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen}
+		f.BaseMap = &StudioBaseMap{Asset: assetIDs[b.Asset], X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen, Rotation: b.Rotation, Hidden: b.Hidden}
 	}
 	if m.Factory.GroundTexture != "" && f.GroundTexture == "" {
 		return f, nil, errors.New("地面贴图项目包引用无效")
@@ -506,6 +541,9 @@ func portableValidateManifest(m portableManifest) error {
 	}
 	if m.Factory.BaseMap != nil && !use(m.Factory.BaseMap.Asset, "texture") {
 		return errors.New("底图引用无效")
+	}
+	if m.PackageVersion < portableGISVersion && portableHasGIS(m.Factory) {
+		return errors.New("旧版本工程包不能包含GIS或环境字段")
 	}
 	if m.PackageVersion == portableVersion {
 		if len(m.Factory.Connections) > 0 || m.Factory.BaseMap != nil {

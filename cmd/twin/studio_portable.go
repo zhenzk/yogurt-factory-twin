@@ -142,6 +142,14 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 	}
 	pkg.Manifest.PackageVersion = portableFactoryVersion(f)
 	pf := portableFactory{Name: f.Name, Description: f.Description, GroundColor: f.GroundColor, CellSize: f.CellSize, Workshops: []portableTile{}}
+	if g := f.GeoReference; g != nil {
+		converted := portableGeoReference(*g)
+		pf.GeoReference = &converted
+	}
+	if env := f.Environment; env != nil {
+		converted := portableEnvironment(*env)
+		pf.Environment = &converted
+	}
 	if pf.GroundTexture, e = assetRef(f.GroundTexture, "texture"); e != nil {
 		return pkg, summary, e
 	}
@@ -150,7 +158,7 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		if qe != nil {
 			return pkg, summary, qe
 		}
-		pf.BaseMap = &portableBaseMap{Asset: ref, X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen}
+		pf.BaseMap = &portableBaseMap{Asset: ref, X: b.X, Z: b.Z, W: b.W, D: b.D, Opacity: b.Opacity, Locked: b.Locked, ShowOnScreen: b.ShowOnScreen, Rotation: b.Rotation, Hidden: b.Hidden}
 	}
 	var convert func(StudioTile, bool) (portableTile, error)
 	convert = func(t StudioTile, top bool) (portableTile, error) {
