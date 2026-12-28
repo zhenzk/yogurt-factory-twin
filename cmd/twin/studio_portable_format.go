@@ -49,6 +49,8 @@ type portableTile struct {
 	CenterOffsetX float64              `json:",omitempty"`
 	CenterOffsetZ float64              `json:",omitempty"`
 	Connections   []portableConnection `json:",omitempty"`
+	Flat          bool                 `json:",omitempty"`
+	AreaKind      string               `json:",omitempty"`
 }
 type portableConnection struct{ From, To, Kind string }
 type portableFactory struct {
@@ -346,7 +348,7 @@ func portableProject(m portableManifest, fid string, objectIDs, assetIDs map[str
 		if t.Model != "" && assetIDs[t.Model] == "" || t.Texture != "" && assetIDs[t.Texture] == "" {
 			return StudioTile{}, errors.New("对象模型或贴图项目包引用无效")
 		}
-		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Devices: []StudioTile{}, Points: []StudioPoint{}}
+		o := StudioTile{ID: id, Name: t.Name, Kind: t.Kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, Model: assetIDs[t.Model], Texture: assetIDs[t.Texture], ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, Devices: []StudioTile{}, Points: []StudioPoint{}}
 		for _, d := range t.Devices {
 			child, e := tile(d)
 			if e != nil {

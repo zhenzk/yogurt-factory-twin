@@ -32,6 +32,14 @@ var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller"
 type StudioConnection struct {
 	From, To, Kind string
 }
+
+// StudioDataTag is a computed label shown above a workshop/building on the
+// big screen. PointIDs reference points on the tile itself or its devices;
+// Formula aggregates their current values (avg/sum/max/min/first).
+type StudioDataTag struct {
+	Label, Unit, Formula string
+	PointIDs             []string
+}
 type StudioTile struct {
 	ID, Name, Kind                           string
 	X, Z, W, D, Rotation                     int
@@ -46,6 +54,8 @@ type StudioTile struct {
 	CenterOffsetX, CenterOffsetZ             float64            `json:",omitempty"`
 	NativeModel                              bool               `json:",omitempty"`
 	Flat                                     bool               `json:",omitempty"`
+	AreaKind                                 string             `json:",omitempty"`
+	DataTag                                  *StudioDataTag     `json:",omitempty"`
 	Connections                              []StudioConnection `json:",omitempty"`
 }
 type StudioFactory struct {
@@ -118,6 +128,42 @@ func validateStudioConnections(links []StudioConnection, tiles []StudioTile) err
 			return errors.New("工艺示意连线类型无效")
 		}
 		seen[link] = true
+	}
+	return nil
+}
+
+// Decor/vehicle tiles may sit on flat ground areas (parking/road/green):
+// a car on a parking lot, a tree on green, a lamp by the road.
+func studioIsVehicle(t StudioTile) bool {
+	return t.AreaKind == "vehicle" || t.Model == "builtin:car" || t.Model == "builtin:truck"
+}
+func studioIsDecor(t StudioTile) bool {
+	switch t.AreaKind {
+	case "vehicle", "fence", "wall", "gate", "lamp", "tree":
+		return true
+	}
+	return studioIsVehicle(t)
+}
+func studioOverlapAllowed(a, b StudioTile) bool {
+	return (studioIsDecor(a) && b.Flat) || (studioIsDecor(b) && a.Flat)
+}
+func validateStudioDataTag(t StudioTile) error {
+	if t.DataTag == nil {
+		return nil
+	}
+	tag := t.DataTag
+	if utf8.RuneCountInString(tag.Label) > 40 || utf8.RuneCountInString(tag.Unit) > 16 || len(tag.PointIDs) > 16 {
+		return errors.New("数据标签名称、单位或点位数量无效")
+	}
+	switch tag.Formula {
+	case "", "avg", "sum", "max", "min", "first":
+	default:
+		return errors.New("数据标签计算方式无效")
+	}
+	for _, id := range tag.PointIDs {
+		if !studioIDPattern.MatchString(strings.ReplaceAll(id, ".", "_")) {
+			return errors.New("数据标签点位编号无效")
+		}
 	}
 	return nil
 }
@@ -196,6 +242,14 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			if e := validateStudioSim(t); e != nil {
 				return e
 			}
+			if e := validateStudioDataTag(t); e != nil {
+				return e
+			}
+			switch t.AreaKind {
+			case "", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard":
+			default:
+				return errors.New("无效区域类型")
+			}
 			if len(t.Points) > 32 {
 				return errors.New("每个对象最多 32 个数据点")
 			}
@@ -218,7 +272,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			}
 			for j := 0; j < i; j++ {
 				u := tiles[j]
-				if t.X < u.X+u.W && u.X < t.X+t.W && t.Z < u.Z+u.D && u.Z < t.Z+t.D {
+				if t.X < u.X+u.W && u.X < t.X+t.W && t.Z < u.Z+u.D && u.Z < t.Z+t.D && !studioOverlapAllowed(t, u) {
 					return fmt.Errorf("%s 与 %s 占地重叠", t.Name, u.Name)
 				}
 			}

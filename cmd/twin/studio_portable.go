@@ -156,7 +156,7 @@ func (s *Server) portableCollect(ctx context.Context, id string) (portablePackag
 		if top && t.Kind != "equipment" {
 			kind = "workshop"
 		}
-		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Devices: []portableTile{}}
+		o := portableTile{Key: key, Name: t.Name, Kind: kind, X: t.X, Z: t.Z, W: t.W, D: t.D, Rotation: t.Rotation, Color: t.Color, ModelScale: t.ModelScale, ModelY: t.ModelY, Roughness: t.Roughness, Metalness: t.Metalness, CustomMaterial: t.CustomMaterial, NativeModel: t.NativeModel, CenterOffsetX: t.CenterOffsetX, CenterOffsetZ: t.CenterOffsetZ, Flat: t.Flat, AreaKind: t.AreaKind, Devices: []portableTile{}}
 		if o.Model, e = assetRef(t.Model, "model"); e != nil {
 			return o, e
 		}

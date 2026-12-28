@@ -88,6 +88,7 @@ func (s *Server) studioSummary(f StudioFactory, workshop string, now time.Time) 
 		if state.PointCount > 0 {
 			state.State = "unconnected"
 		}
+		state.Tag = computeStudioTag(w, nil)
 		states = append(states, state)
 	}
 	return states, true

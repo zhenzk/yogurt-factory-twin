@@ -42,3 +42,6 @@ button:hover,.button:hover{background:var(--surface3);border-color:#607e84;color
 @media(max-width:520px){.workbench-shell .project-body .card-actions>.button,.workbench-shell .project-body .card-actions>button{max-width:100%;padding:6px 9px}.editor-first-object{padding:12px}.editor-first-object strong{font-size:16px}}
 .object-row{display:flex;gap:4px;align-items:stretch}.object-row .object-item{flex:1;min-width:0}.tree-toggle{flex:0 0 28px;padding:0;font-size:12px}.drag-hint{margin:0;color:var(--muted)}.scene-pane .scope-block h2{font-size:15px}
 .scene-pane>*,.library-pane>*{flex:0 0 auto}.connection-editor{margin-top:4px}
+.data-tag-panel{border-top:1px solid var(--line,#d8dee2);margin-top:14px;padding-top:10px}
+.data-tag-points{max-height:220px;overflow:auto;display:grid;gap:4px;margin:8px 0}
+.data-tag-points label{display:flex;gap:6px;align-items:center;font-size:13px}

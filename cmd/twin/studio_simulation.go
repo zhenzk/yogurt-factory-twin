@@ -13,10 +13,65 @@ type StudioReading struct {
 	Value                               *float64
 	Alarm                               bool
 }
+type StudioTagValue struct {
+	Label, Unit string
+	Value       *float64
+	Count       int
+}
 type StudioState struct {
 	TileID, State, Mode, At string
 	PointCount, AlarmCount  int
+	Tag                     *StudioTagValue `json:",omitempty"`
 }
+
+// computeStudioTag aggregates the tile's DataTag points from readings of the
+// tile itself and its devices. No values -> Value nil (never invented).
+func computeStudioTag(t StudioTile, readings []StudioReading) *StudioTagValue {
+	if t.DataTag == nil || len(t.DataTag.PointIDs) == 0 {
+		return nil
+	}
+	want := map[string]bool{}
+	for _, id := range t.DataTag.PointIDs {
+		want[id] = true
+	}
+	vals := []float64{}
+	for _, r := range readings {
+		if want[r.ID] && r.Value != nil {
+			vals = append(vals, *r.Value)
+		}
+	}
+	out := &StudioTagValue{Label: t.DataTag.Label, Unit: t.DataTag.Unit, Count: len(vals)}
+	if len(vals) == 0 {
+		return out
+	}
+	v := vals[0]
+	switch t.DataTag.Formula {
+	case "sum":
+		v = 0
+		for _, x := range vals {
+			v += x
+		}
+	case "max":
+		for _, x := range vals {
+			v = math.Max(v, x)
+		}
+	case "min":
+		for _, x := range vals {
+			v = math.Min(v, x)
+		}
+	case "first":
+	default: // avg
+		v = 0
+		for _, x := range vals {
+			v += x
+		}
+		v /= float64(len(vals))
+	}
+	v = math.Round(v*100) / 100
+	out.Value = &v
+	return out
+}
+
 type StudioSample struct {
 	State    StudioState
 	Readings []StudioReading
@@ -155,9 +210,13 @@ func studioSummaryWithSampler(f StudioFactory, workshop string, sample func(Stud
 		return nil, false
 	}
 	for _, w := range f.Workshops {
-		state := sample(w).State
+		own := sample(w)
+		state := own.State
+		readings := append([]StudioReading{}, own.Readings...)
 		for _, d := range w.Devices {
-			v := sample(d).State
+			ds := sample(d)
+			v := ds.State
+			readings = append(readings, ds.Readings...)
 			state.PointCount += v.PointCount
 			state.AlarmCount += v.AlarmCount
 			if statePriority(v.State) > statePriority(state.State) {
@@ -165,6 +224,7 @@ func studioSummaryWithSampler(f StudioFactory, workshop string, sample func(Stud
 				state.Mode = v.Mode
 			}
 		}
+		state.Tag = computeStudioTag(w, readings)
 		states = append(states, state)
 	}
 	return states, true
