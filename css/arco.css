@@ -208,7 +208,7 @@ body.panorama-shell{height:100dvh;display:block;overflow:hidden;background:#1116
 .panorama-top a,.panorama-top button{pointer-events:auto}
 .panorama-top .panorama-heading h1{color:#fff;font-size:18px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
 .panorama-top #runtimeFind,.panorama-top #dataBadge,.panorama-top #modeBadge,.panorama-top #health,.panorama-top #goConfig,.panorama-top #copyLink,.panorama-top #token{display:none!important}
-.panorama-top #goHome,.panorama-top #fullscreen,.panorama-top #backFactory{background:rgba(20,28,36,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:4px;min-height:34px;padding:0 14px;display:inline-flex;align-items:center;text-decoration:none;backdrop-filter:blur(6px)}
+.panorama-top #goHome,.panorama-top #fullscreen,.panorama-top #backFactory,.panorama-top #runtimeGear{background:rgba(20,28,36,.55);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:4px;min-height:34px;padding:0 14px;display:inline-flex;align-items:center;text-decoration:none;backdrop-filter:blur(6px)}
 .panorama-top #goHome:hover,.panorama-top #fullscreen:hover,.panorama-top #backFactory:hover{background:rgba(20,28,36,.8);color:#fff}
 .panorama-main{height:100dvh;padding:0;display:block}
 .panorama-stage,.panorama-stage.drawer-closed{display:block;height:100%}
@@ -319,3 +319,9 @@ html:fullscreen .screen-hint{display:none!important}
  .workbench-shell .section-toolbar .toolbar-actions{width:100%;min-width:0}
  .workbench-shell .section-toolbar .search-field{min-width:0;flex:1}
 }
+
+/* 运行顶栏齿轮: 口令/徽标收进齿轮 */
+.runtime-gear-wrap{position:relative;display:inline-flex}
+.runtime-gear-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:60;display:flex;flex-direction:column;gap:6px;align-items:stretch;background:#fff;border:1px solid #dbe1e9;border-radius:8px;padding:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);min-width:170px}
+.runtime-gear-panel[hidden]{display:none!important}
+.panorama-top .runtime-gear-panel #dataBadge,.panorama-top .runtime-gear-panel #modeBadge,.panorama-top .runtime-gear-panel #health,.panorama-top .runtime-gear-panel #token{display:inline-flex!important;justify-content:center}

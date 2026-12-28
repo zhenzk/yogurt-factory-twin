@@ -60,3 +60,5 @@ $('runtimeFind').disabled=false;$('runtimeSampleBadge').hidden=!sample();$('runt
 }catch(e){empty(e.code==='not_published'?'尚未发布 / 已停用':'无法读取运行场景',e.message);try{head=await client.status(fid)}catch{}statusLoop()}}
 const navObserver=new ResizeObserver(()=>{const nav=document.querySelector('.panorama-top');if(nav)document.body.style.setProperty('--runtime-nav-bottom',Math.ceil(nav.getBoundingClientRect().bottom)+'px')});navObserver.observe(document.querySelector('.panorama-top'));addEventListener('pagehide',()=>{navObserver.disconnect();dead=true;clearTimeout(pointTimer);clearTimeout(summaryTimer);clearTimeout(statusTimer);pointEpoch++;pointAbort?.abort();summaryAbort?.abort();statusAbort?.abort();priorityWatch.disconnect();view?.dispose()},{once:true});addEventListener('pageshow',e=>{if(e.persisted)location.reload()});init();
 })();
+
+;(()=>{const b=document.getElementById('runtimeGear'),p=document.getElementById('runtimeGearPanel');if(!b||!p)return;b.onclick=e=>{e.stopPropagation();p.hidden=!p.hidden;b.setAttribute('aria-expanded',String(!p.hidden))};document.addEventListener('click',e=>{if(!p.hidden&&!p.contains(e.target))p.hidden=true})})();
