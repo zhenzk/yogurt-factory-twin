@@ -16,14 +16,42 @@
 .panorama-shell .panorama-drawer #devicePanel[hidden],.panorama-shell .panorama-drawer #alarmPanel[hidden],.panorama-shell .panorama-drawer [hidden]{display:none!important}
 .panorama-shell[data-drawer=detail] .panorama-drawer #devicePanel,.panorama-shell[data-drawer=detail] .panorama-drawer #alarmPanel{display:none!important}
 .panorama-shell[data-drawer=directory] #liveDetail:not([hidden]),.panorama-shell[data-drawer=alarms] #liveDetail:not([hidden]){display:none!important}
-.panorama-shell .panorama-drawer .device-identity,.panorama-shell .panorama-drawer #runtimeSampleDetail:not([hidden]){display:flex!important;flex-direction:column;gap:5px}
+.panorama-shell .panorama-drawer .device-identity{display:flex!important;flex-direction:column;gap:3px}.panorama-shell .panorama-drawer #runtimeSampleDetail:not([hidden]){display:block!important}
 .panorama-shell .panorama-drawer #openDeviceDetail,.panorama-shell .panorama-drawer #configDevice{margin:6px 0}
-.panorama-shell #partList{display:flex;flex-wrap:wrap;gap:4px;max-height:162px;overflow:auto;margin:8px 0}
-.panorama-shell #partList button{font-size:11px;overflow-wrap:anywhere;max-width:100%;white-space:normal;color:#33495c}
-.panorama-shell #partList button.selected{background:#e0f4f1;border-color:#167d72;color:#05645d}
-.panorama-shell #detailControls{border-top:1px solid #dce3e9;border-bottom:1px solid #dce3e9;padding:10px 0;margin:8px 0}
-.panorama-shell #detailControls label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.panorama-shell #detailControls input{min-width:120px;flex:1}
+/* One scroll surface for the selected object's live point list. */
+.panorama-shell[data-drawer=detail] .panorama-drawer{display:block;overflow:auto;overscroll-behavior:contain}
+.panorama-shell[data-drawer=detail] .panorama-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 4px;gap:8px}
+.panorama-shell[data-drawer=detail] .panorama-drawer-head>div{display:block;min-width:0}
+.panorama-shell[data-drawer=detail] .panorama-drawer-head .eyebrow{display:none}
+.panorama-shell[data-drawer=detail] .panorama-drawer-head h2{margin:0;font-size:16px;line-height:1.35;color:#1d2129}
+.panorama-shell[data-drawer=detail] #liveDetail{display:grid;align-content:start;gap:6px;max-height:none;min-height:0;overflow:visible!important;padding:8px 12px 12px;border-top:0}
+.panorama-shell[data-drawer=detail] #pointReadings{max-height:none;overflow:visible;min-width:0;gap:6px}
+.panorama-shell .detail-title{margin:0;display:flex;justify-content:space-between;align-items:flex-start;gap:6px;min-width:0}
+.panorama-shell .detail-title>div{min-width:0}.panorama-shell .detail-title h2{font-size:15px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.panorama-shell #selectedMeta,.panorama-shell .sample-detail{margin:0;line-height:1.35}.panorama-shell[data-drawer=detail] #runtimeSampleDetail{display:none!important}.panorama-shell #selectedName:focus-visible{outline:2px solid #4076d6;outline-offset:2px;border-radius:2px}
+.panorama-shell .detail-actions{display:flex;flex-wrap:wrap;gap:4px}
+.panorama-shell .detail-actions:empty{display:none}
+.panorama-shell .runtime-detail-meta{font-size:11px;color:#526477;border-top:1px solid #e5e9ef;padding:5px 0;min-width:0}
+.panorama-shell .runtime-detail-meta summary{cursor:pointer;line-height:1.5}
+.panorama-shell .runtime-detail-meta[open] .device-identity{padding:5px 0}
+.panorama-shell #pointLinkList p{display:grid;gap:3px;margin:6px 0;overflow-wrap:anywhere}
+.panorama-shell #detailControls{border-top:1px solid #e5e9ef;padding:5px 0;margin:0;min-width:0}
+.panorama-shell .explode-controls{display:flex;gap:6px;align-items:center}
+.panorama-shell .explode-controls label{display:flex;gap:6px;align-items:center;flex:1;min-width:0;font-size:11px}
+.panorama-shell .explode-controls input{min-width:40px;width:100%;flex:1}
+.panorama-shell .explode-controls button{font-size:11px;min-height:24px;padding:3px 8px;white-space:nowrap}
+.panorama-shell #partHint{margin:3px 0 0;line-height:1.3}
+.panorama-shell .point-toolbar{display:grid;gap:4px;min-width:0}
+.panorama-shell .part-filter{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;background:#e8f4f3;color:#19635b;border-radius:4px;font-size:11px}
+.panorama-shell .part-filter button,.panorama-shell .point-locate{font-size:11px;min-height:23px;padding:2px 6px;white-space:nowrap}
+.panorama-shell .point-reading{gap:4px;padding:7px 9px;min-width:0}
+.panorama-shell .reading-head{align-items:flex-start;gap:6px;min-width:0}
+.panorama-shell .reading-name{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.panorama-shell .reading-head small{flex-shrink:0;max-width:45%;text-align:right;white-space:normal;overflow-wrap:anywhere}
+.panorama-shell .reading-value{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.panorama-shell .reading-value strong{min-width:0;overflow-wrap:anywhere}
+.panorama-shell .reading-times{display:flex;flex-wrap:wrap;gap:2px 7px;line-height:1.25;color:#5d6b7a}
+@media(max-width:780px){.panorama-shell[data-drawer=detail] .panorama-drawer{max-height:53dvh!important}.panorama-shell[data-drawer=detail] #liveDetail{padding:5px 9px 10px;gap:5px}.panorama-shell[data-drawer=detail] .panorama-drawer-head{padding:7px 9px 3px}.panorama-shell .point-reading{padding:6px 8px}.panorama-shell .detail-title h2{font-size:14px}}
 .panorama-shell #runtimeWatermark{white-space:normal;max-width:calc(100vw - 28px)}
 .panorama-shell.screen-mode .panorama-top,.panorama-shell.screen-mode .panorama-scene-head,.panorama-shell.screen-mode .panorama-footer{display:none!important}
 .panorama-shell .screen-hint{display:none}
