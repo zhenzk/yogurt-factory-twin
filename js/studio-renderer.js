@@ -20,6 +20,93 @@ function panoramaFrame(T,camera,spanX,spanZ,cx,cz,height,isFactory,minY=0){
  }
  camera.position.copy(target).addScaledVector(dir,dist);camera.lookAt(target);camera.near=Math.max(.05,dist/20000);camera.far=Math.max(1000,dist*5);camera.updateProjectionMatrix();camera.updateMatrixWorld();return target;
 }
+// Shared procedural geometry. Normal previews supply scene join/elevation data;
+// thumbnail previews use the same actual geometry for one standalone template.
+function buildAreaDecor(T,t,w,d,{outdoor=false,boundaryJoints=new Map(),linearJoints=new Map(),occupation=()=>0,elevation=()=>0,supportOnRoad=()=>false}={}){
+  const g=new T.Group(),mat=c=>new T.MeshStandardMaterial({color:c,roughness:.8,metalness:.15});
+  const box=(bw,bh,bd,c,x=0,y=0,z=0)=>{const m=new T.Mesh(new T.BoxGeometry(bw,bh,bd),mat(c));m.position.set(x,y,z);g.add(m);return m};
+  const cyl=(rt,rb,h,c,x=0,y=0,z=0,seg=14)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),mat(c));m.position.set(x,y,z);g.add(m);return m};
+  const kind=t.AreaKind;
+  // High-value detail uses flat strips and bounded instancing rather than
+  // hundreds of independent meshes. Only explicit new environment presets.
+  if(outdoor&&t.Flat&&!t.Texture&&!t.CustomMaterial&&['road','parking','green'].includes(kind)){
+   box(w,.045,d,t.Color||(kind==='green'?'#739177':kind==='road'?'#596366':'#6b7475'),0,.0225,0);
+   if(kind!=='green'){
+    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),positions=[];
+    if(kind==='road'&&short>=2&&long>=4){const n=Math.min(48,Math.floor(long/4));for(let i=0;i<n;i++){const a=-long/2+long*(i+.5)/n;positions.push([alongX?a:0,.05,alongX?0:a])}}
+    if(kind==='parking'&&short>=4&&long>=6){const n=Math.min(32,Math.floor(long/2.7));for(let i=1;i<n;i++){const a=-long/2+long*i/n;positions.push([alongX?a:short*.24,.05,alongX?-short*.24:a])}}
+    if(positions.length){const dash=kind==='road'?Math.min(2,long/positions.length*.55):Math.min(4.6,short*.45),width=.105;
+     const markGeometry=new T.BoxGeometry(alongX?(kind==='road'?dash:width):(kind==='road'?width:dash),.009,alongX?(kind==='road'?width:dash):(kind==='road'?dash:width)),
+     marks=new T.InstancedMesh(markGeometry,mat('#e1e0ce'),positions.length),tmp=new T.Matrix4();positions.forEach(([x,y,z],i)=>marks.setMatrixAt(i,tmp.makeTranslation(x,y,z)));marks.instanceMatrix.needsUpdate=true;marks.computeBoundingBox();marks.computeBoundingSphere();g.add(marks)}
+   }
+  }else if(kind==='fence'||kind==='wall'){const h=kind==='wall'?2.2:1.6,long=Math.max(w,d),short=Math.min(w,d),alongX=w>=d,joint=boundaryJoints.get(String(t.ID));
+    if(kind==='wall'){const thick=Math.min(short,.35);box(alongX?w:thick,h,alongX?thick:d,t.Color,0,h/2,0).userData.studioTextureSurface=true;
+      for(const sign of [-1,1]){const cap=joint?.get(sign)?.cap;if(cap){const a=sign*long/2,capHeight=h+.025;cyl(cap,cap,capHeight,t.Color,alongX?a:0,capHeight/2,alongX?0:a,16).userData.studioTextureSurface=true}}}
+    else{const n=Math.min(256,Math.max(2,Math.round(long/2))),post=Math.min(short,.12),rail=Math.min(short,.06),points=[];
+      for(let i=0;i<=n;i++){const sign=i===0?-1:i===n?1:0;if(sign&&joint?.get(sign)?.omit)continue;const a=-long/2+long*i/n;points.push([alongX?a:0,h/2,alongX?0:a])}
+      if(points.length){const posts=new T.InstancedMesh(new T.BoxGeometry(post,h,post),mat('#6d7a80'),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>posts.setMatrixAt(i,tmp.makeTranslation(x,y,z)));posts.instanceMatrix.needsUpdate=true;posts.computeBoundingBox();posts.computeBoundingSphere();g.add(posts)}
+      for(const ry of [h*.45,h*.9])box(alongX?w:rail,.07,alongX?rail:d,'#8b979d',0,ry,0)}}
+  else if(kind==='gate'){const alongX=w>=d,span=(alongX?w:d)/2-.4;
+    for(const sgn of [-1,1])box(.5,3.4,.5,'#7d8a91',alongX?sgn*span:0,1.7,alongX?0:sgn*span);
+    box(alongX?w:.4,.5,alongX?.4:d,'#5d6d75',0,3.5,0);
+    box(alongX?w*.92:.12,1.1,alongX?.12:d*.92,'#93a3ab',0,.75,0)}
+  else if(kind==='lamp'){cyl(.07,.09,5,'#5d6d75',0,2.5,0,8);box(1.1,.12,.12,'#5d6d75',.5,5,0);box(.55,.16,.3,outdoor?'#d6ddd9':'#e8d98a',1,4.92,0);if(outdoor){cyl(.22,.28,.13,'#8d9692',0,.065,0,10);box(.42,.035,.22,'#ece7d5',1,4.825,0)}}
+  else if(kind==='tree'){cyl(.14,.2,1.8,'#6b5540',0,.9,0,8);const c1=new T.Mesh(new T.SphereGeometry(Math.max(.9,Math.min(w,d)*.42),12,10),mat('#4e7a4a'));c1.position.y=2.9;g.add(c1);const c2=new T.Mesh(new T.SphereGeometry(Math.max(.6,Math.min(w,d)*.3),12,10),mat('#5d8a55'));c2.position.set(.5,3.7,.3);g.add(c2)}
+  else if(kind==='pool'){box(w,.25,d,'#9aa4a8',0,.12,0).userData.studioTextureSurface=true;box(w*.92,.3,d*.92,'#4a7d96',0,.16,0)}
+  else if(kind==='chimney'){const h=Math.max(10,Math.min(w,d)*4);cyl(Math.min(w,d)*.22,Math.min(w,d)*.34,h,'#9a8d84',0,h/2,0,18);cyl(Math.min(w,d)*.26,Math.min(w,d)*.26,.8,'#b05548',0,h-.4,0,18)}
+else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.max(1,Math.round(d/4)):1,cols=Math.max(1,Math.round(w/5)),ph=kind==='solar'?1.1:3.2;
+    for(let rI=0;rI<rows;rI++)for(let cI=0;cI<cols;cI++){const px=-w/2+w*(cI+.5)/cols,pz=rows===1?0:-d/2+d*(rI+.5)/rows,pw=w/cols*.92,pd=kind==='solar'?Math.min(3.4,d/rows*.9):d*.92;
+      const panel=box(pw,.08,pd,'#2e5f8a',px,ph,pz);panel.rotation.x=-.32;
+      const grid=box(pw*.98,.02,pd*.06,'#9fc6e8',px,ph+pd*.16,pz-pd*.42);grid.rotation.x=-.32;
+      box(.12,ph,.12,'#7d8a91',px-pw*.4,ph/2,pz+pd*.3);box(.12,ph,.12,'#7d8a91',px+pw*.4,ph/2,pz+pd*.3)}}
+  else if(kind==='windturbine'){const h=16;cyl(.35,.7,h,'#d5dde0',0,h/2,0,12);box(.8,.8,2.2,'#e5ecee',0,h,-.4);
+    for(let i=0;i<3;i++){const blade=box(.28,6.4,.08,'#eef3f5',0,h+3.2,.85);const holder=new T.Group();holder.position.set(0,h,.85);blade.position.set(0,3.2,0);g.remove(blade);holder.add(blade);holder.rotation.z=i*Math.PI*2/3;g.add(holder)}
+    cyl(.45,.45,.7,'#c8d2d6',0,h,.85,12).rotation.x=Math.PI/2}
+  else if(kind==='coolingtower'){const r=Math.min(w,d)/2;cyl(r*.72,r,7,'#b9c6cb',0,3.5,0,22);cyl(r*.78,r*.74,.7,'#8a9aa1',0,7.2,0,22);cyl(r*.55,r*.55,.25,'#5d737d',0,7.1,0,22);
+    for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.5,1.6,.5,'#7d8a91',Math.cos(a)*r*.8,.8,Math.sin(a)*r*.8)}}
+  else if(kind==='wastewater'){box(w,.3,d,'#8a9a92',0,.15,0);const n=Math.max(2,Math.round(w/9));
+    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n,r=Math.min(d*.36,w/n*.4);cyl(r,r,.9,'#c9d6cf',px,.45,0,24);cyl(r*.92,r*.92,.2,'#5d8577',px,.95,0,24);cyl(.3,.3,1.3,'#e6eeea',px,.65,0,10);const br=box(r*1.9,.14,.5,'#e6eeea',px,1.15,0);br.rotation.y=i*.7}}
+  else if(kind==='substation'){box(w,.18,d,'#6d767c',0,.09,0);const n=Math.max(1,Math.round(w/8));
+    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n;box(3.6,2.6,2.4,'#5d6d75',px,1.45,-d*.18);
+      for(let f=0;f<5;f++)box(.14,2.2,2.6,'#46545c',px-1.6+f*.8,1.45,-d*.18);
+      for(let bI=0;bI<3;bI++){cyl(.09,.13,1.1,'#c9d2d6',px-1.1+bI*1.1,3.3,-d*.18,8);const s=new T.Mesh(new T.SphereGeometry(.17,10,8),mat('#e8d98a'));s.position.set(px-1.1+bI*1.1,3.95,-d*.18);g.add(s)}}
+    for(const gx of[-w*.42,w*.42]){box(.22,5.5,.22,'#8b979d',gx,2.75,d*.32)}box(w*.88,.22,.22,'#8b979d',0,5.5,d*.32)}
+  else if(kind==='firepool'){box(w,.35,d,'#b05548',0,.17,0).userData.studioTextureSurface=true;box(w*.92,.4,d*.92,'#4a7d96',0,.22,0);cyl(.22,.28,1,'#c23b2e',w*.4,.5,-d*.32,10)}
+  else if(kind==='piperack'||kind==='trestle'){
+    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),raised=occupation(t)>0&&elevation(t)>0,h=kind==='piperack'?4.2:5,n=Math.min(86,Math.max(2,Math.ceil(long/6))),post=Math.min(.28,short*.15,long*.15),cross=short*.8;
+    // Instance repeated members: bounded draw calls, exact ends, and no overshoot from post thickness.
+    const members=(bw,bh,bd,c,points)=>{const m=new T.InstancedMesh(new T.BoxGeometry(bw,bh,bd),mat(c),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>m.setMatrixAt(i,tmp.makeTranslation(x,y,z)));m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();g.add(m);return m};
+    const supports=[],crossbars=[],joint=linearJoints.get(String(t.ID)),endMember=(i,n,thickness)=>{const sign=i===0?-1:i===n?1:0,mode=sign&&joint?.get(sign);return mode==='omit'?null:mode==='owner'?sign*long/2:-long/2+thickness/2+(long-thickness)*i/n};
+    const underside=raised?elevation(t):h,upper=raised?occupation(t):0,beamH=raised?Math.min(.24,upper*.25):.24,beamY=raised?underside+beamH/2:h;
+    // Do not claim safe engineering support placement: these are schematic legs
+    // at the planned span, with the upper envelope separated from the roadway.
+    for(let i=0;i<=n;i++){const a=endMember(i,n,post);if(a===null)continue;for(const sgn of[-1,1])supports.push([alongX?a:sgn*short*.32,underside/2,alongX?sgn*short*.32:a]);crossbars.push([alongX?a:0,beamY,alongX?0:a])}
+    if(supports.length)members(post,underside,post,'#7d8a91',supports);if(crossbars.length)members(alongX?post:cross,beamH,alongX?cross:post,'#7d8a91',crossbars);
+    if(raised){g.userData.raisedSupports=supports.length;g.userData.raisedSupportRoadConflicts=supports.filter(([x,y,z])=>supportOnRoad(t,x,z,post*.71)).length;
+     if(kind==='piperack'){
+      const pr=Math.min(.26,short*.09,Math.max(.001,(upper-beamH)*.42)),step=Math.min(.75,short*.3),cols=['#b8c4ca','#8fb6c4','#c4a488'];
+      const pipeY=underside+beamH+(upper-beamH)/2;
+      for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,pipeY,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}
+     }else{
+      const deckH=Math.min(.32,upper*.36),deckY=underside+deckH/2,rails=[],railPosts=[],rail=Math.max(.001,Math.min(.08,short*.08,long*.08,(upper-deckH)*.5)),m=Math.min(172,Math.max(2,Math.ceil(long/3))),railY=underside+upper-rail/2,postH=Math.max(.001,upper-deckH-rail);
+      box(w,deckH,d,'#93a3ab',0,deckY,0);
+      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),railY,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),underside+deckH+postH/2,alongX?sgn*(short/2-rail/2):a])}}
+      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);if(railPosts.length)members(rail,postH,rail,'#c3ced3',railPosts);
+     }
+    }else if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'],pr=Math.min(.26,short*.09),step=Math.min(.75,short*.3);for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,h+.45,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
+    else{box(alongX?w:short,.22,alongX?short:d,'#93a3ab',0,h+.15,0);
+      const rails=[],railPosts=[],rail=Math.min(.08,short*.08,long*.08),m=Math.min(172,Math.max(2,Math.ceil(long/3)));
+      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),h+1.15,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),h+.65,alongX?sgn*(short/2-rail/2):a])}}
+      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);members(rail,1,rail,'#c3ced3',railPosts)}
+  }
+  else if(kind==='silos'){const n=Math.max(2,Math.round(w/5)),r=Math.min(d*.34,w/n*.4);
+    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n;cyl(r,r,9,'#b4bfc5',px,4.5,0,20);
+      const roof=new T.Mesh(new T.ConeGeometry(r*1.04,1.6,20),mat('#8a979e'));roof.position.set(px,9.8,0);g.add(roof);
+      cyl(r*1.01,r*1.01,.18,'#93a3ab',px,3,0,20);cyl(r*1.01,r*1.01,.18,'#93a3ab',px,6.4,0,20)}}
+  else if(kind==='charger'){box(.7,1.5,.45,'#3f9e8f',0,.75,0);box(.45,.55,.06,'#dff5ef',0,1.05,.26);box(.8,.14,.6,'#2c3a40',0,.07,0)}
+  else return null;
+ return g;
+}
 function createPreview(host,options){
  const T=window.THREE;if(!T)throw new Error('Three.js 加载失败');let dead=false,lost=false,raf=0,status=options.status;const page=options.page,detailView=!!options.detail,assetPreview=options.appearance==='asset',visit=options.appearance==='visit',panorama=visit||options.appearance==='panorama'||assetPreview,isFactory=page==='factory';let interacted=false,maxModelHeight=2,visitShadowCasters=0;
  const ac=new AbortController(),scene=new T.Scene(),preset=['neutral','daylight','overcast'].includes(options.environment?.Preset)?options.environment.Preset:'legacy',
@@ -272,88 +359,7 @@ function createPreview(host,options){
   schematicStoreys+=fs.length;maxModelHeight=Math.max(maxModelHeight,baseY(t)+top);return g;
  }
  function areaDecor(t,w,d){
-  const g=new T.Group(),mat=c=>new T.MeshStandardMaterial({color:c,roughness:.8,metalness:.15});
-  const box=(bw,bh,bd,c,x=0,y=0,z=0)=>{const m=new T.Mesh(new T.BoxGeometry(bw,bh,bd),mat(c));m.position.set(x,y,z);g.add(m);return m};
-  const cyl=(rt,rb,h,c,x=0,y=0,z=0,seg=14)=>{const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg),mat(c));m.position.set(x,y,z);g.add(m);return m};
-  const kind=t.AreaKind;
-  // High-value detail uses flat strips and bounded instancing rather than
-  // hundreds of independent meshes. Only explicit new environment presets.
-  if(outdoor&&t.Flat&&!t.Texture&&!t.CustomMaterial&&['road','parking','green'].includes(kind)){
-   box(w,.045,d,t.Color||(kind==='green'?'#739177':kind==='road'?'#596366':'#6b7475'),0,.0225,0);
-   if(kind!=='green'){
-    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),positions=[];
-    if(kind==='road'&&short>=2&&long>=4){const n=Math.min(48,Math.floor(long/4));for(let i=0;i<n;i++){const a=-long/2+long*(i+.5)/n;positions.push([alongX?a:0,.05,alongX?0:a])}}
-    if(kind==='parking'&&short>=4&&long>=6){const n=Math.min(32,Math.floor(long/2.7));for(let i=1;i<n;i++){const a=-long/2+long*i/n;positions.push([alongX?a:short*.24,.05,alongX?-short*.24:a])}}
-    if(positions.length){const dash=kind==='road'?Math.min(2,long/positions.length*.55):Math.min(4.6,short*.45),width=.105;
-     const markGeometry=new T.BoxGeometry(alongX?(kind==='road'?dash:width):(kind==='road'?width:dash),.009,alongX?(kind==='road'?width:dash):(kind==='road'?dash:width)),
-     marks=new T.InstancedMesh(markGeometry,mat('#e1e0ce'),positions.length),tmp=new T.Matrix4();positions.forEach(([x,y,z],i)=>marks.setMatrixAt(i,tmp.makeTranslation(x,y,z)));marks.instanceMatrix.needsUpdate=true;marks.computeBoundingBox();marks.computeBoundingSphere();g.add(marks)}
-   }
-  }else if(kind==='fence'||kind==='wall'){const h=kind==='wall'?2.2:1.6,long=Math.max(w,d),short=Math.min(w,d),alongX=w>=d,joint=boundaryJoints.get(String(t.ID));
-    if(kind==='wall'){const thick=Math.min(short,.35);box(alongX?w:thick,h,alongX?thick:d,t.Color,0,h/2,0).userData.studioTextureSurface=true;
-      for(const sign of [-1,1]){const cap=joint?.get(sign)?.cap;if(cap){const a=sign*long/2,capHeight=h+.025;cyl(cap,cap,capHeight,t.Color,alongX?a:0,capHeight/2,alongX?0:a,16).userData.studioTextureSurface=true}}}
-    else{const n=Math.min(256,Math.max(2,Math.round(long/2))),post=Math.min(short,.12),rail=Math.min(short,.06),points=[];
-      for(let i=0;i<=n;i++){const sign=i===0?-1:i===n?1:0;if(sign&&joint?.get(sign)?.omit)continue;const a=-long/2+long*i/n;points.push([alongX?a:0,h/2,alongX?0:a])}
-      if(points.length){const posts=new T.InstancedMesh(new T.BoxGeometry(post,h,post),mat('#6d7a80'),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>posts.setMatrixAt(i,tmp.makeTranslation(x,y,z)));posts.instanceMatrix.needsUpdate=true;posts.computeBoundingBox();posts.computeBoundingSphere();g.add(posts)}
-      for(const ry of [h*.45,h*.9])box(alongX?w:rail,.07,alongX?rail:d,'#8b979d',0,ry,0)}}
-  else if(kind==='gate'){const alongX=w>=d,span=(alongX?w:d)/2-.4;
-    for(const sgn of [-1,1])box(.5,3.4,.5,'#7d8a91',alongX?sgn*span:0,1.7,alongX?0:sgn*span);
-    box(alongX?w:.4,.5,alongX?.4:d,'#5d6d75',0,3.5,0);
-    box(alongX?w*.92:.12,1.1,alongX?.12:d*.92,'#93a3ab',0,.75,0)}
-  else if(kind==='lamp'){cyl(.07,.09,5,'#5d6d75',0,2.5,0,8);box(1.1,.12,.12,'#5d6d75',.5,5,0);box(.55,.16,.3,outdoor?'#d6ddd9':'#e8d98a',1,4.92,0);if(outdoor){cyl(.22,.28,.13,'#8d9692',0,.065,0,10);box(.42,.035,.22,'#ece7d5',1,4.825,0)}}
-  else if(kind==='tree'){cyl(.14,.2,1.8,'#6b5540',0,.9,0,8);const c1=new T.Mesh(new T.SphereGeometry(Math.max(.9,Math.min(w,d)*.42),12,10),mat('#4e7a4a'));c1.position.y=2.9;g.add(c1);const c2=new T.Mesh(new T.SphereGeometry(Math.max(.6,Math.min(w,d)*.3),12,10),mat('#5d8a55'));c2.position.set(.5,3.7,.3);g.add(c2)}
-  else if(kind==='pool'){box(w,.25,d,'#9aa4a8',0,.12,0).userData.studioTextureSurface=true;box(w*.92,.3,d*.92,'#4a7d96',0,.16,0)}
-  else if(kind==='chimney'){const h=Math.max(10,Math.min(w,d)*4);cyl(Math.min(w,d)*.22,Math.min(w,d)*.34,h,'#9a8d84',0,h/2,0,18);cyl(Math.min(w,d)*.26,Math.min(w,d)*.26,.8,'#b05548',0,h-.4,0,18)}
-else if(kind==='solar'||kind==='solarcarport'){const rows=kind==='solar'?Math.max(1,Math.round(d/4)):1,cols=Math.max(1,Math.round(w/5)),ph=kind==='solar'?1.1:3.2;
-    for(let rI=0;rI<rows;rI++)for(let cI=0;cI<cols;cI++){const px=-w/2+w*(cI+.5)/cols,pz=rows===1?0:-d/2+d*(rI+.5)/rows,pw=w/cols*.92,pd=kind==='solar'?Math.min(3.4,d/rows*.9):d*.92;
-      const panel=box(pw,.08,pd,'#2e5f8a',px,ph,pz);panel.rotation.x=-.32;
-      const grid=box(pw*.98,.02,pd*.06,'#9fc6e8',px,ph+pd*.16,pz-pd*.42);grid.rotation.x=-.32;
-      box(.12,ph,.12,'#7d8a91',px-pw*.4,ph/2,pz+pd*.3);box(.12,ph,.12,'#7d8a91',px+pw*.4,ph/2,pz+pd*.3)}}
-  else if(kind==='windturbine'){const h=16;cyl(.35,.7,h,'#d5dde0',0,h/2,0,12);box(.8,.8,2.2,'#e5ecee',0,h,-.4);
-    for(let i=0;i<3;i++){const blade=box(.28,6.4,.08,'#eef3f5',0,h+3.2,.85);const holder=new T.Group();holder.position.set(0,h,.85);blade.position.set(0,3.2,0);g.remove(blade);holder.add(blade);holder.rotation.z=i*Math.PI*2/3;g.add(holder)}
-    cyl(.45,.45,.7,'#c8d2d6',0,h,.85,12).rotation.x=Math.PI/2}
-  else if(kind==='coolingtower'){const r=Math.min(w,d)/2;cyl(r*.72,r,7,'#b9c6cb',0,3.5,0,22);cyl(r*.78,r*.74,.7,'#8a9aa1',0,7.2,0,22);cyl(r*.55,r*.55,.25,'#5d737d',0,7.1,0,22);
-    for(let i=0;i<4;i++){const a=i*Math.PI/2;box(.5,1.6,.5,'#7d8a91',Math.cos(a)*r*.8,.8,Math.sin(a)*r*.8)}}
-  else if(kind==='wastewater'){box(w,.3,d,'#8a9a92',0,.15,0);const n=Math.max(2,Math.round(w/9));
-    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n,r=Math.min(d*.36,w/n*.4);cyl(r,r,.9,'#c9d6cf',px,.45,0,24);cyl(r*.92,r*.92,.2,'#5d8577',px,.95,0,24);cyl(.3,.3,1.3,'#e6eeea',px,.65,0,10);const br=box(r*1.9,.14,.5,'#e6eeea',px,1.15,0);br.rotation.y=i*.7}}
-  else if(kind==='substation'){box(w,.18,d,'#6d767c',0,.09,0);const n=Math.max(1,Math.round(w/8));
-    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n;box(3.6,2.6,2.4,'#5d6d75',px,1.45,-d*.18);
-      for(let f=0;f<5;f++)box(.14,2.2,2.6,'#46545c',px-1.6+f*.8,1.45,-d*.18);
-      for(let bI=0;bI<3;bI++){cyl(.09,.13,1.1,'#c9d2d6',px-1.1+bI*1.1,3.3,-d*.18,8);const s=new T.Mesh(new T.SphereGeometry(.17,10,8),mat('#e8d98a'));s.position.set(px-1.1+bI*1.1,3.95,-d*.18);g.add(s)}}
-    for(const gx of[-w*.42,w*.42]){box(.22,5.5,.22,'#8b979d',gx,2.75,d*.32)}box(w*.88,.22,.22,'#8b979d',0,5.5,d*.32)}
-  else if(kind==='firepool'){box(w,.35,d,'#b05548',0,.17,0).userData.studioTextureSurface=true;box(w*.92,.4,d*.92,'#4a7d96',0,.22,0);cyl(.22,.28,1,'#c23b2e',w*.4,.5,-d*.32,10)}
-  else if(kind==='piperack'||kind==='trestle'){
-    const alongX=w>=d,long=Math.max(w,d),short=Math.min(w,d),raised=occupation(t)>0&&elevation(t)>0,h=kind==='piperack'?4.2:5,n=Math.min(86,Math.max(2,Math.ceil(long/6))),post=Math.min(.28,short*.15,long*.15),cross=short*.8;
-    // Instance repeated members: bounded draw calls, exact ends, and no overshoot from post thickness.
-    const members=(bw,bh,bd,c,points)=>{const m=new T.InstancedMesh(new T.BoxGeometry(bw,bh,bd),mat(c),points.length),tmp=new T.Matrix4();points.forEach(([x,y,z],i)=>m.setMatrixAt(i,tmp.makeTranslation(x,y,z)));m.instanceMatrix.needsUpdate=true;m.computeBoundingBox();m.computeBoundingSphere();g.add(m);return m};
-    const supports=[],crossbars=[],joint=linearJoints.get(String(t.ID)),endMember=(i,n,thickness)=>{const sign=i===0?-1:i===n?1:0,mode=sign&&joint?.get(sign);return mode==='omit'?null:mode==='owner'?sign*long/2:-long/2+thickness/2+(long-thickness)*i/n};
-    const underside=raised?elevation(t):h,upper=raised?occupation(t):0,beamH=raised?Math.min(.24,upper*.25):.24,beamY=raised?underside+beamH/2:h;
-    // Do not claim safe engineering support placement: these are schematic legs
-    // at the planned span, with the upper envelope separated from the roadway.
-    for(let i=0;i<=n;i++){const a=endMember(i,n,post);if(a===null)continue;for(const sgn of[-1,1])supports.push([alongX?a:sgn*short*.32,underside/2,alongX?sgn*short*.32:a]);crossbars.push([alongX?a:0,beamY,alongX?0:a])}
-    if(supports.length)members(post,underside,post,'#7d8a91',supports);if(crossbars.length)members(alongX?post:cross,beamH,alongX?cross:post,'#7d8a91',crossbars);
-    if(raised){g.userData.raisedSupports=supports.length;g.userData.raisedSupportRoadConflicts=supports.filter(([x,y,z])=>supportOnRoad(t,x,z,post*.71)).length;
-     if(kind==='piperack'){
-      const pr=Math.min(.26,short*.09,Math.max(.001,(upper-beamH)*.42)),step=Math.min(.75,short*.3),cols=['#b8c4ca','#8fb6c4','#c4a488'];
-      const pipeY=underside+beamH+(upper-beamH)/2;
-      for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,pipeY,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}
-     }else{
-      const deckH=Math.min(.32,upper*.36),deckY=underside+deckH/2,rails=[],railPosts=[],rail=Math.max(.001,Math.min(.08,short*.08,long*.08,(upper-deckH)*.5)),m=Math.min(172,Math.max(2,Math.ceil(long/3))),railY=underside+upper-rail/2,postH=Math.max(.001,upper-deckH-rail);
-      box(w,deckH,d,'#93a3ab',0,deckY,0);
-      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),railY,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),underside+deckH+postH/2,alongX?sgn*(short/2-rail/2):a])}}
-      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);if(railPosts.length)members(rail,postH,rail,'#c3ced3',railPosts);
-     }
-    }else if(kind==='piperack'){const cols=['#b8c4ca','#8fb6c4','#c4a488'],pr=Math.min(.26,short*.09),step=Math.min(.75,short*.3);for(let i=0;i<3;i++){const pipe=cyl(pr,pr,long,cols[i],alongX?0:(i-1)*step,h+.45,alongX?(i-1)*step:0,12);pipe.rotation[alongX?'z':'x']=Math.PI/2}}
-    else{box(alongX?w:short,.22,alongX?short:d,'#93a3ab',0,h+.15,0);
-      const rails=[],railPosts=[],rail=Math.min(.08,short*.08,long*.08),m=Math.min(172,Math.max(2,Math.ceil(long/3)));
-      for(const sgn of[-1,1]){rails.push([alongX?0:sgn*(short/2-rail/2),h+1.15,alongX?sgn*(short/2-rail/2):0]);for(let i=0;i<=m;i++){const a=endMember(i,m,rail);if(a===null)continue;railPosts.push([alongX?a:sgn*(short/2-rail/2),h+.65,alongX?sgn*(short/2-rail/2):a])}}
-      members(alongX?w:rail,rail,alongX?rail:d,'#c3ced3',rails);members(rail,1,rail,'#c3ced3',railPosts)}
-  }
-  else if(kind==='silos'){const n=Math.max(2,Math.round(w/5)),r=Math.min(d*.34,w/n*.4);
-    for(let i=0;i<n;i++){const px=-w/2+w*(i+.5)/n;cyl(r,r,9,'#b4bfc5',px,4.5,0,20);
-      const roof=new T.Mesh(new T.ConeGeometry(r*1.04,1.6,20),mat('#8a979e'));roof.position.set(px,9.8,0);g.add(roof);
-      cyl(r*1.01,r*1.01,.18,'#93a3ab',px,3,0,20);cyl(r*1.01,r*1.01,.18,'#93a3ab',px,6.4,0,20)}}
-  else if(kind==='charger'){box(.7,1.5,.45,'#3f9e8f',0,.75,0);box(.45,.55,.06,'#dff5ef',0,1.05,.26);box(.8,.14,.6,'#2c3a40',0,.07,0)}
-  else return null;
+  const g=buildAreaDecor(T,t,w,d,{outdoor,boundaryJoints,linearJoints,occupation,elevation,supportOnRoad});if(!g)return null;const kind=t.AreaKind;
   const raised=longArea(t)&&occupation(t)>0&&elevation(t)>0;
   g.rotation.y=(t.Rotation||0)*Math.PI/180;
   if(raised){g.scale.setScalar(1);g.position.set(centerX(t),floorDatum,centerZ(t))}
@@ -470,4 +476,49 @@ publishPriority();
  resize();fit();preparePriorityLabels();status.textContent=visit?'正在准备空间模型…':'模型按序加载 · 设计数据，不代表真实运行状态';
  return{fit,setStates,selectTile,focusTile,prioritize,explode,selectPart,setPartAlarms,parts(){return partRows.map(p=>p.name)},dimensions(id){return dimensions.get(id)?.slice()||null},toggleShell(){shell.visible=!shell.visible;schedule();return shell.visible},zoom(f){focusedID=null;interacted=true;camera.position.sub(ctrl.target).multiplyScalar(f).add(ctrl.target);ctrl.update();schedule()},dispose(){if(dead)return;dead=true;ac.abort();cancelAnimationFrame(raf);ro.disconnect();document.removeEventListener('visibilitychange',schedule);ctrl.dispose();r.domElement.removeEventListener('webglcontextlost',contextLost);r.domElement.removeEventListener('webglcontextrestored',contextRestored);disposeObject(scene);for(const p of modelCache.values())p.then(o=>{disposeObject(o)}).catch(()=>{});for(const p of textureCache.values())p.then(t=>t?.dispose()).catch(()=>{});materials.forEach(m=>m.dispose());r.dispose();r.forceContextLoss?.();host.replaceChildren();modelCache.clear();textureCache.clear();textureViews.forEach(t=>t.dispose());textureViews.clear()}}
 }
-window.StudioRenderer={createPreview,panoramaFrame,budgets};})();
+// Independent thumbnails never create a map preview, animation loop, or multiple
+// WebGL contexts. A bounded serial queue shares one short-lived offscreen canvas.
+const thumbQueue=[];let thumbBusy=false,thumbRenderer=null,thumbRetire=0;
+const thumbLimit=Object.freeze({queue:32,bytes:24*1048576,accessors:1500000,pixels:16*1024*1024,meshes:512,triangles:500000,timeout:12000});
+function retireThumbnailRenderer(){clearTimeout(thumbRetire);if(!thumbRenderer)return;const r=thumbRenderer;thumbRenderer=null;try{r.dispose();r.forceContextLoss?.()}catch{}}
+function disposeThumbnailObject(obj){if(!obj)return;const gs=new Set(),ms=new Set(),ts=new Set();obj.traverse(n=>{if(n.geometry)gs.add(n.geometry);for(const m of (Array.isArray(n.material)?n.material:[n.material]))if(m){ms.add(m);for(const k in m)if(m[k]?.isTexture)ts.add(m[k])}});gs.forEach(g=>g.dispose());ms.forEach(m=>m.dispose());ts.forEach(t=>{t.dispose();t.image?.close?.()})}
+function thumbnailAssetURL(a){if(!a||typeof a.URL!=='string')return null;try{const u=new URL(a.URL,location.origin);if(u.origin!==location.origin||u.username||u.password||u.hash||u.search)return null;return /^(?:\/assets\/glb\/[a-zA-Z0-9_-]+\.glb|\/api\/studio\/(?:assets\/[a-zA-Z0-9_-]+|(?:runtime|visit)\/[a-zA-Z0-9_-]+\/assets\/[a-zA-Z0-9_-]+))$/.test(u.pathname)?u.href:null}catch{return null}}
+function thumbnailGLBMetadata(ab){const m=modelMeta(ab);if(m.accessors>thumbLimit.accessors||m.pixels>thumbLimit.pixels)throw Error('thumbnail decoded budget');const v=new DataView(ab),n=v.getUint32(12,true),d=JSON.parse(new TextDecoder().decode(new Uint8Array(ab,20,n)));
+ // A GLB thumbnail is self-contained. External/data URIs and extensions
+ // that might cause an external decoder/fetch are rejected before parsing.
+ if((d.buffers||[]).some(b=>b.uri!=null)||(d.images||[]).some(i=>i.uri!=null))throw Error('thumbnail external GLB');
+ const used=d.extensionsUsed||[];if(!Array.isArray(used)||used.some(e=>['KHR_draco_mesh_compression','EXT_meshopt_compression','KHR_texture_basisu'].includes(e)))throw Error('thumbnail decoder unavailable');
+ return m;
+}
+async function renderThumbnailNow(opts){const T=window.THREE;if(!T||opts.signal?.aborted)return null;const width=Math.max(96,Math.min(320,Math.round(Number(opts.width)||240))),height=Math.max(80,Math.min(240,Math.round(Number(opts.height)||150))),t=opts.tile;let obj=null,scene=null;
+ const ac=new AbortController(),stop=()=>ac.abort(),timeout=setTimeout(stop,thumbLimit.timeout);opts.signal?.addEventListener('abort',stop,{once:true});
+ try{if(!t||typeof t!=='object')return null;
+  if(t.Model){const asset=Array.isArray(opts.assets)?opts.assets.find(a=>a?.ID===t.Model):null,url=thumbnailAssetURL(asset);if(!url||Number(asset.Size)>thumbLimit.bytes)return null;
+   const response=await fetch(url,{method:'GET',headers:typeof opts.headers==='function'?opts.headers():{},credentials:'same-origin',redirect:'error',signal:ac.signal});if(!response.ok)return null;
+   const ab=await boundedBuffer(response,thumbLimit.bytes);thumbnailGLBMetadata(ab);if(ac.signal.aborted)return null;
+   const manager=new T.LoadingManager();manager.setURLModifier(url=>{if(typeof url==='string'&&url.startsWith('blob:'))return url;throw Error('thumbnail external resource denied')});
+   obj=await new Promise((resolve,reject)=>{let done=false;const stop=()=>{if(done)return;done=true;reject(Error('thumbnail canceled'))};ac.signal.addEventListener('abort',stop,{once:true});const complete=(value,error)=>{ac.signal.removeEventListener('abort',stop);if(done){disposeThumbnailObject(value);return}done=true;if(error)reject(error);else resolve(value)};if(ac.signal.aborted){stop();return}try{new T.GLTFLoader(manager).parse(ab,'',g=>complete(g.scene),e=>complete(null,e))}catch(e){complete(null,e)}});
+  }else{
+   const unit=Number(opts.unit)||1,w=Number(t.W)*unit,d=Number(t.D)*unit;if(!Number.isFinite(w+d)||w<=0||d<=0)return null;
+   // Use representative capped dimensions; never allocate an unbounded scene
+   // from a user-supplied procedural template. Static built-ins pass original W/D.
+   if(Math.max(w,d)>512||Math.min(w,d)>64)return null;const tile={...t};tile.Flat=!!tile.Flat||['road','parking','green'].includes(tile.AreaKind);
+   obj=buildAreaDecor(T,tile,w,d,{outdoor:true});
+  }
+  if(!obj||ac.signal.aborted)return null;const cost=geometryCost(obj);if(!cost.meshes||cost.meshes>thumbLimit.meshes||cost.triangles>thumbLimit.triangles)return null;
+  obj.updateMatrixWorld(true);const b=new T.Box3().setFromObject(obj),sz=b.getSize(new T.Vector3()),center=b.getCenter(new T.Vector3());if(b.isEmpty()||!Number.isFinite(sz.x+sz.y+sz.z)||Math.max(sz.x,sz.y,sz.z)<=1e-6)return null;
+  // Normalize only overall scene size to avoid extreme uploaded units. Keep
+  // original shape, materials and orientation; no placeholder or text glyphs.
+  const span=Math.max(sz.x,sz.y,sz.z),wrap=new T.Group();wrap.add(obj);obj.position.sub(center);wrap.scale.setScalar(1/span);scene=new T.Scene();scene.background=new T.Color(!t.Model&&t.AreaKind==='windturbine'?'#a8b6c0':'#e5e9ec');scene.add(wrap);
+  scene.add(new T.HemisphereLight(0xf5f8ff,0x74838f,2.05));const light=new T.DirectionalLight(0xfffbef,3.0);light.position.set(3,5,4);scene.add(light);const fill=new T.DirectionalLight(0xd6e7ff,.55);fill.position.set(-3,2,-4);scene.add(fill);
+  const camera=new T.OrthographicCamera(-1,1,1,-1,.01,20);camera.position.set(2.8,2.35,3.25);camera.lookAt(0,0,0);camera.updateMatrixWorld(true);wrap.updateMatrixWorld(true);
+  const bbox=new T.Box3().setFromObject(wrap),pts=[];for(const x of [bbox.min.x,bbox.max.x])for(const y of [bbox.min.y,bbox.max.y])for(const z of [bbox.min.z,bbox.max.z])pts.push(new T.Vector3(x,y,z).applyMatrix4(camera.matrixWorldInverse));
+  const minX=Math.min(...pts.map(p=>p.x)),maxX=Math.max(...pts.map(p=>p.x)),minY=Math.min(...pts.map(p=>p.y)),maxY=Math.max(...pts.map(p=>p.y)),asp=width/height,w=Math.max(maxX-minX,(maxY-minY)*asp,.04)*1.18,h=w/asp,cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+  Object.assign(camera,{left:cx-w/2,right:cx+w/2,bottom:cy-h/2,top:cy+h/2});camera.updateProjectionMatrix();if(ac.signal.aborted)return null;
+  if(!thumbRenderer||thumbRenderer.getContext().isContextLost()){retireThumbnailRenderer();thumbRenderer=new T.WebGLRenderer({antialias:true,alpha:false,preserveDrawingBuffer:true});thumbRenderer.setPixelRatio(1);thumbRenderer.toneMapping=T.ACESFilmicToneMapping;thumbRenderer.toneMappingExposure=1.0}
+  thumbRenderer.setSize(width,height,false);thumbRenderer.render(scene,camera);return await new Promise(resolve=>{let done=false;const finish=b=>{if(done)return;done=true;ac.signal.removeEventListener('abort',cancel);resolve(b)};const cancel=()=>finish(null);ac.signal.addEventListener('abort',cancel,{once:true});if(ac.signal.aborted){cancel();return}thumbRenderer.domElement.toBlob(b=>finish(ac.signal.aborted?null:b),'image/png')});
+ }catch{return null}finally{clearTimeout(timeout);opts.signal?.removeEventListener('abort',stop);if(scene)scene.remove(...scene.children);disposeThumbnailObject(obj);thumbRenderer?.renderLists?.dispose()}
+}
+async function drainThumbnails(){if(thumbBusy)return;thumbBusy=true;clearTimeout(thumbRetire);try{while(thumbQueue.length){const {opts,resolve}=thumbQueue.shift();resolve(opts.signal?.aborted?null:await renderThumbnailNow(opts))}}finally{thumbBusy=false;thumbRetire=setTimeout(retireThumbnailRenderer,1500)}}
+function renderThumbnail(opts={}){if(!opts||typeof opts!=='object'||opts.signal?.aborted||thumbQueue.length>=thumbLimit.queue)return Promise.resolve(null);return new Promise(resolve=>{thumbQueue.push({opts,resolve});drainThumbnails()})}
+window.StudioRenderer={createPreview,panoramaFrame,budgets,renderThumbnail};})();

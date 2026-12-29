@@ -9,7 +9,7 @@ import (
 
 // Studio's schema version is independent of the legacy twin database schema.
 // Version 1 adopts the unversioned Studio 0.6 tables without rewriting any data.
-const studioSchemaVersion = 8
+const studioSchemaVersion = 9
 
 type studioSchemaColumn struct {
 	name, kind  string
@@ -53,7 +53,35 @@ var studioSchemaReleaseArchives = studioSchemaTable{"studio_release_archives", "
 	{"archive_id", "TEXT", 0, 1}, {"factory_id", "TEXT", 1, 0}, {"versions", "TEXT", 1, 0}, {"max_version", "INTEGER", 1, 0}, {"sha256", "TEXT", 1, 0}, {"bytes", "INTEGER", 1, 0}, {"created_at", "TEXT", 1, 0},
 }}
 var studioSchemaV5Tables = append([]studioSchemaTable{studioSchemaReleaseArchives}, studioSchemaAccountTables...)
-var studioSchemaAllTables = append(append(append([]studioSchemaTable{}, studioSchemaTables...), studioSchemaVisitTable, studioSchemaPortableImports, studioSchemaAIReceipts), studioSchemaV5Tables...)
+var studioSchemaThumbnail = studioSchemaTable{"studio_asset_thumbnails", "CREATE TABLE IF NOT EXISTS studio_asset_thumbnails(asset_id TEXT PRIMARY KEY REFERENCES studio_assets(id) ON DELETE CASCADE,mime TEXT NOT NULL,body BLOB NOT NULL,size INTEGER NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,updated_at TEXT NOT NULL)", []studioSchemaColumn{
+	{"asset_id", "TEXT", 0, 1}, {"mime", "TEXT", 1, 0}, {"body", "BLOB", 1, 0}, {"size", "INTEGER", 1, 0}, {"width", "INTEGER", 1, 0}, {"height", "INTEGER", 1, 0}, {"updated_at", "TEXT", 1, 0},
+}}
+var studioSchemaAllTables = append(append(append(append([]studioSchemaTable{}, studioSchemaTables...), studioSchemaVisitTable, studioSchemaPortableImports, studioSchemaAIReceipts), studioSchemaV5Tables...), studioSchemaThumbnail)
+
+// SQLite foreign_keys may be off in older tools/connections; the explicit
+// delete trigger also preserves thumbnail ownership when an asset is removed.
+const studioThumbnailDeleteTrigger = "CREATE TRIGGER studio_asset_thumbnail_delete AFTER DELETE ON studio_assets BEGIN DELETE FROM studio_asset_thumbnails WHERE asset_id=OLD.id; END"
+
+func studioValidateThumbnailSchema(q studioSchemaQuery, version int) error {
+	exists, e := studioSchemaHasTable(q, studioSchemaThumbnail.name)
+	if e != nil || !exists {
+		return e
+	}
+	var id, seq int
+	var table, from, to, onUpdate, onDelete, match string
+	if e = q.QueryRow("PRAGMA foreign_key_list(studio_asset_thumbnails)").Scan(&id, &seq, &table, &from, &to, &onUpdate, &onDelete, &match); e != nil || id != 0 || seq != 0 || table != "studio_assets" || from != "asset_id" || to != "id" || onUpdate != "NO ACTION" || onDelete != "CASCADE" || match != "NONE" {
+		return errors.New("incompatible Studio schema: thumbnail ownership differs")
+	}
+	var trigger, tbl, kind string
+	e = q.QueryRow("SELECT sql,tbl_name,type FROM sqlite_master WHERE name='studio_asset_thumbnail_delete'").Scan(&trigger, &tbl, &kind)
+	if errors.Is(e, sql.ErrNoRows) && version < 9 {
+		return nil // Empty pre-existing exact table may be adopted.
+	}
+	if e != nil || tbl != "studio_assets" || kind != "trigger" || trigger != studioThumbnailDeleteTrigger {
+		return errors.New("incompatible Studio schema: thumbnail cleanup trigger differs")
+	}
+	return nil
+}
 
 func studioSchemaSinceV5(name string) bool {
 	for _, t := range studioSchemaV5Tables {
@@ -174,6 +202,8 @@ func studioSchemaCheckTables(q studioSchemaQuery, version int) error {
 				requires = 4
 			case studioSchemaPortableImports.name:
 				requires = 3
+			case studioSchemaThumbnail.name:
+				requires = 9
 			}
 			if studioSchemaSinceV5(t.name) {
 				requires = 5
@@ -230,8 +260,14 @@ func studioSchemaCheckTables(q studioSchemaQuery, version int) error {
 				return fmt.Errorf("incompatible Studio schema: unexpected rows in %s before version 5", t.name)
 			}
 		}
+		if version < 9 && t.name == studioSchemaThumbnail.name {
+			var n int
+			if e = q.QueryRow("SELECT count(*) FROM studio_asset_thumbnails").Scan(&n); e != nil || n != 0 {
+				return errors.New("incompatible Studio schema: unexpected asset thumbnails before version 9")
+			}
+		}
 	}
-	return nil
+	return studioValidateThumbnailSchema(q, version)
 }
 
 // Read-only preflight verifies old required tables before any initialization.
@@ -352,6 +388,28 @@ func studioMigrate(db *sql.DB) error {
 			return e
 		}
 		version = 8
+	}
+	// V9 adds derived, private picker thumbnails, not model or factory rewrites.
+	if version == 8 {
+		if _, e = tx.Exec(studioSchemaThumbnail.ddl); e != nil {
+			return e
+		}
+		var n int
+		if e = tx.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='studio_asset_thumbnail_delete' AND type='trigger'").Scan(&n); e != nil {
+			return e
+		}
+		if n == 0 {
+			if _, e = tx.Exec(studioThumbnailDeleteTrigger); e != nil {
+				return e
+			}
+		}
+		if e = studioSchemaCheckTables(tx, 9); e != nil {
+			return e
+		}
+		if _, e = tx.Exec("UPDATE studio_schema SET version=9 WHERE id=1 AND version=8"); e != nil {
+			return e
+		}
+		version = 9
 	}
 	if version != studioSchemaVersion {
 		return fmt.Errorf("unsupported Studio schema version %d", version)

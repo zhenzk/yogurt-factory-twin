@@ -157,11 +157,13 @@ func TestStudioGISPublishPrivacyAndPortable(t *testing.T) {
 	}
 }
 
-func TestStudioSchemaV7ToV8PreservesBytes(t *testing.T) {
+func TestStudioSchemaV7ToCurrentPreservesBytes(t *testing.T) {
 	db := schemaTestDB(t)
 	if e := studioMigrate(db); e != nil {
 		t.Fatal(e)
 	}
+	schemaExec(t, db, "DROP TRIGGER studio_asset_thumbnail_delete")
+	schemaExec(t, db, "DROP TABLE studio_asset_thumbnails")
 	schemaExec(t, db, "UPDATE studio_schema SET version=7 WHERE id=1")
 	const raw = `{"ID":"f","Name":"old spatial", "Workshops":[]}`
 	schemaExec(t, db, "INSERT INTO studio_factories VALUES('f','old',1,?,'date')", raw)
@@ -169,8 +171,8 @@ func TestStudioSchemaV7ToV8PreservesBytes(t *testing.T) {
 	if e := studioMigrate(db); e != nil {
 		t.Fatal(e)
 	}
-	if schemaVersion(t, db) != 8 {
-		t.Fatal("schema8 not reached")
+	if schemaVersion(t, db) != studioSchemaVersion {
+		t.Fatal("current schema not reached")
 	}
 	for _, q := range []string{"SELECT document FROM studio_factories WHERE id='f'", "SELECT document FROM studio_releases WHERE factory_id='f'"} {
 		var got string

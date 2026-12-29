@@ -400,6 +400,10 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if id := studioThumbnailAssetID(p); id != "" {
+		s.studioThumbnailRoute(w, r, id)
+		return
+	}
 	switch {
 	case p == "portable" || strings.HasPrefix(p, "portable/"):
 		s.studioPortableRoute(w, r, p)
@@ -590,7 +594,8 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 				assets = append(assets, a)
 			}
 		}
-		rows, e := s.db.Query("SELECT id,name,kind,size FROM studio_assets ORDER BY created_at DESC")
+		thumbnailAssetIDs := []string{}
+		rows, e := s.db.Query("SELECT a.id,a.name,a.kind,a.size,t.asset_id IS NOT NULL FROM studio_assets a LEFT JOIN studio_asset_thumbnails t ON t.asset_id=a.id AND a.kind='model' ORDER BY a.created_at DESC")
 		if e != nil {
 			errJSON(w, 500, "资产读取失败")
 			return
@@ -598,18 +603,22 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var a StudioAsset
-			if e := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Size); e != nil {
+			var hasThumbnail bool
+			if e := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Size, &hasThumbnail); e != nil {
 				errJSON(w, 500, "资产读取失败")
 				return
 			}
 			a.URL = "/api/studio/assets/" + a.ID
 			assets = append(assets, a)
+			if hasThumbnail {
+				thumbnailAssetIDs = append(thumbnailAssetIDs, a.ID)
+			}
 		}
 		if rows.Err() != nil {
 			errJSON(w, 500, "资产读取失败")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"assets": assets, "maxAssetBytes": studioMaxAsset, "maxTotalBytes": studioMaxTotal})
+		writeJSON(w, 200, map[string]any{"assets": assets, "thumbnailAssetIDs": thumbnailAssetIDs, "maxAssetBytes": studioMaxAsset, "maxTotalBytes": studioMaxTotal})
 	case p == "assets" && r.Method == http.MethodPost:
 		s.studioUpload(w, r)
 	case strings.HasPrefix(p, "assets/") && (r.Method == http.MethodGet || assetHead):

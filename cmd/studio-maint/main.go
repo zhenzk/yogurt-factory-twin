@@ -80,7 +80,7 @@ func verify(path string) (Report, error) {
 		return Report{}, errors.New("integrity check incomplete")
 	}
 	counts := map[string]int64{}
-	for _, name := range []string{"bindings", "studio_factories", "studio_assets", "studio_releases", "studio_release_heads", "studio_templates", "studio_audit", "studio_schema", "studio_visits", "studio_portable_imports", "studio_scene_ai_receipts", "studio_release_archives", "studio_accounts", "studio_creation"} {
+	for _, name := range []string{"bindings", "studio_factories", "studio_assets", "studio_releases", "studio_release_heads", "studio_templates", "studio_audit", "studio_schema", "studio_visits", "studio_portable_imports", "studio_scene_ai_receipts", "studio_release_archives", "studio_accounts", "studio_creation", "studio_asset_thumbnails"} {
 		var exists int
 		if e = db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", name).Scan(&exists); e != nil {
 			return Report{}, e
@@ -132,6 +132,11 @@ func verify(path string) (Report, error) {
 			if _, ok := counts[name]; !ok {
 				return Report{}, fmt.Errorf("Studio schema 5 missing required table %s", name)
 			}
+		}
+	}
+	if schema >= 9 {
+		if _, ok := counts["studio_asset_thumbnails"]; !ok {
+			return Report{}, errors.New("Studio schema 9 missing asset thumbnails table")
 		}
 	}
 	return Report{abs, "ok", hex.EncodeToString(hash.Sum(nil)), n, counts, schema}, nil

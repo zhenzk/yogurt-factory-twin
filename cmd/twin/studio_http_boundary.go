@@ -140,6 +140,9 @@ func studioHTTPBoundary(r *http.Request) *authErr {
 	case "/api/bindings/import":
 		valid = kind == "text/csv" || kind == "application/csv" || kind == "application/json"
 	}
+	if r.Method == http.MethodPut && studioThumbnailAssetID(strings.TrimPrefix(path, "/api/studio/")) != "" && strings.HasPrefix(path, "/api/studio/assets/") {
+		valid = kind == "image/png" || kind == "image/jpeg"
+	}
 	if !valid {
 		return &authErr{415, "请求内容类型与接口不匹配", "unsupported_content_type"}
 	}

@@ -36,3 +36,6 @@
 .re-json{max-height:260px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7fa;padding:8px}
 .re-link-row{display:grid;gap:4px;padding:5px 0;border-bottom:1px solid #e5eaf0}
 .re-creator{display:block;font-size:11px;margin-bottom:6px}
+
+.re-mobile-properties{display:none!important}
+@media(max-width:780px){.re-mobile-properties{display:inline-flex!important}}
