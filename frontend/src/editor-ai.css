@@ -1,0 +1,14 @@
+.rx-ai-drawer .ant-drawer-body{display:grid;align-content:start;gap:10px;padding:12px;overflow-y:auto;min-width:0}
+.rx-ai-drawer .ant-drawer-body>.ant-card,.rx-ai-drawer .ant-collapse{min-width:0}
+.rx-ai-drawer textarea{margin:10px 0 4px}
+.rx-ai-footer{display:grid;gap:8px;min-width:0}
+.rx-ai-footer [role=status]{overflow-wrap:anywhere}
+.rx-ai-compare-controls{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.rx-ai-compare-controls .ant-select{min-width:min(100%,150px);flex:1}
+.rx-ai-map{background:#f3f6f9;border:1px solid #dbe4ee;border-radius:6px;margin:8px 0;overflow:hidden}
+.rx-ai-map svg{display:block;width:100%;height:auto}
+.rx-ai-json{max-height:250px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:12px}
+.rx-ai-pick-list,.rx-ai-ref-list{display:grid;gap:8px;max-height:220px;overflow:auto;padding:6px;border:1px solid #e2e8f0;border-radius:6px}
+.rx-ai-ref-list>div{display:flex;flex-wrap:wrap;align-items:center;gap:4px;overflow-wrap:anywhere}
+.rx-ai-diff-text{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.rx-ai-drawer .ant-drawer-body{padding:8px}.rx-ai-footer .ant-btn{white-space:normal}}

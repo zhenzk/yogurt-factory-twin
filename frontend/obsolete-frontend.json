@@ -1,0 +1,64 @@
+{
+  "baselineCommit": "1806f54422dafc4aec9c1bfba26d69157ffe9fd5",
+  "status": "candidate-no-active-references-and-not-public-static; disk cleanup pending full acceptance and actual backup verification",
+  "excludedFromCandidateStaticAllowlist": [
+    "/css/studio-accounts.css",
+    "/css/studio-onboarding.css",
+    "/css/studio-ops13.css",
+    "/css/studio-portable.css",
+    "/css/studio-runtime-detail.css",
+    "/css/studio-scene-ai.css",
+    "/css/studio-visit-admin.css",
+    "/css/studio-visit.css",
+    "/css/studio.css",
+    "/js/studio-accounts.js",
+    "/js/studio-ai.js",
+    "/js/studio-home.js",
+    "/js/studio-mqtt-ui.js",
+    "/js/studio-onboarding.js",
+    "/js/studio-portable.js",
+    "/js/studio-release-archive.js",
+    "/js/studio-scene-ai.js",
+    "/js/studio-scene-commands.js",
+    "/js/studio-ui.js",
+    "/js/studio-view.js",
+    "/js/studio-visit-admin.js",
+    "/js/studio-visit.js",
+    "/js/studio.js"
+  ],
+  "retainedCore": [
+    "/js/vendor/three.bundle.js",
+    "/js/studio-renderer.js",
+    "/js/studio-runtime.js",
+    "/assets/studio-icons.svg",
+    "/assets/studio-mark.svg"
+  ],
+  "retainedLegacyDemoPages": [
+    "/index.html",
+    "/workshop.html",
+    "/device.html",
+    "/admin.html"
+  ],
+  "retainedLegacyCSS": [
+    "/css/app.css",
+    "/css/arco.css"
+  ],
+  "activeEntryPoints": [
+    "platform.html",
+    "factory.html",
+    "studio-workshop.html",
+    "studio-runtime-page.html",
+    "studio-visit-page.html"
+  ],
+  "referenceCheckPages": [
+    "platform.html",
+    "factory.html",
+    "studio-workshop.html",
+    "studio-runtime-page.html",
+    "studio-visit-page.html",
+    "index.html",
+    "workshop.html",
+    "device.html",
+    "admin.html"
+  ]
+}

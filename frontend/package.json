@@ -1,0 +1,20 @@
+{
+  "name": "digital-twin-factory-ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "activate": "node scripts/activate.mjs",
+    "check": "npm run build && node scripts/activate.mjs --check"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "antd": "6.7.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}

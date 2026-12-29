@@ -14,3 +14,7 @@ docs/reviews/
 .env.*
 !.env.example
 !.env.demo.example
+
+# Local frontend build inputs and temporary artifacts
+frontend/node_modules/
+frontend/dist/

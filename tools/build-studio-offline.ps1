@@ -44,6 +44,14 @@ foreach($match in [regex]::Matches($go,'(?m)"(/[^"]+)":\s*true')){
  $r=$match.Groups[1].Value.TrimStart('/')
  if($r -notin @('config/bindings.json','config/datasource.json')){[void]$paths.Add($r)}
 }
+# The new UI bundles are enumerated by the generated Go allowlist.
+$generated=Join-Path $src 'cmd/twin/studio_frontend_assets.go'
+if(Test-Path -LiteralPath $generated){
+ $reactGo=Get-Content -LiteralPath $generated -Raw -Encoding utf8
+ $reactMatches=[regex]::Matches($reactGo,'studioStaticFiles\["(/ui/[A-Za-z0-9_-]+\.(?:js|css))"\]\s*=\s*true')
+ if($reactMatches.Count -lt 1 -or $reactMatches.Count -ge 100){throw 'Generated React static file inventory invalid'}
+ foreach($reactMatch in $reactMatches){[void]$paths.Add($reactMatch.Groups[1].Value.TrimStart('/'))}
+}
 $assetBlock=[regex]::Match($go,'(?s)var studioBuiltinNames = \[\]string\{(.*?)\}')
 if(!$assetBlock.Success){throw 'Static builtin list not found'}
 foreach($match in [regex]::Matches($assetBlock.Groups[1].Value,'"([a-z0-9_-]+)"')){

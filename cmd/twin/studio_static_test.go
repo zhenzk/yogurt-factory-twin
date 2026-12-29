@@ -57,7 +57,7 @@ func TestStudioStaticAllowlistHTTP(t *testing.T) {
 	root := t.TempDir()
 	const private = "PRIVATE-FIXTURE"
 	for _, p := range []string{".env", ".env.local", "factory-private.json", "operations-export.csv",
-		"README.md", "config/private.json", "config/points/agv-points.json", "js/injected.js",
+		"README.md", "css/studio-accounts.css", "css/studio-onboarding.css", "css/studio-ops13.css", "css/studio-portable.css", "css/studio-runtime-detail.css", "css/studio-scene-ai.css", "css/studio-visit-admin.css", "css/studio-visit.css", "css/studio.css", "js/studio-accounts.js", "js/studio-ai.js", "js/studio-home.js", "js/studio-mqtt-ui.js", "js/studio-onboarding.js", "js/studio-portable.js", "js/studio-release-archive.js", "js/studio-scene-ai.js", "js/studio-scene-commands.js", "js/studio-ui.js", "js/studio-view.js", "js/studio-visit-admin.js", "js/studio-visit.js", "js/studio.js", "ui/unlisted.js", "frontend/package.json", "frontend/src/editor.jsx", "frontend/dist/ui/secret.js", "config/private.json", "config/points/agv-points.json", "js/injected.js",
 		"assets/glb/custom.glb", "assets/thumbnails/custom.png", "assets/studio-private.svg",
 		"assets/glb/car.glb.b64", "other/index.html", "index.html.bak"} {
 		staticFixture(t, root, p, private)
@@ -93,7 +93,7 @@ func TestStudioStaticAllowlistHTTP(t *testing.T) {
 		staticGET(t, ts.URL, "/assets/glb/"+n+".glb", "", 200, "builtin "+n)
 		staticGET(t, ts.URL, "/assets/thumbnails/"+n+".png", "", 200, "thumbnail "+n)
 	}
-	for _, p := range []string{"/.env", "/.env.local", "/factory-private.json", "/operations-export.csv", "/README.md",
+	for _, p := range []string{"/css/studio-accounts.css", "/css/studio-onboarding.css", "/css/studio-ops13.css", "/css/studio-portable.css", "/css/studio-runtime-detail.css", "/css/studio-scene-ai.css", "/css/studio-visit-admin.css", "/css/studio-visit.css", "/css/studio.css", "/js/studio-accounts.js", "/js/studio-ai.js", "/js/studio-home.js", "/js/studio-mqtt-ui.js", "/js/studio-onboarding.js", "/js/studio-portable.js", "/js/studio-release-archive.js", "/js/studio-scene-ai.js", "/js/studio-scene-commands.js", "/js/studio-ui.js", "/js/studio-view.js", "/js/studio-visit-admin.js", "/js/studio-visit.js", "/js/studio.js", "/ui/unlisted.js", "/frontend/package.json", "/frontend/src/editor.jsx", "/frontend/dist/ui/secret.js", "/.env", "/.env.local", "/factory-private.json", "/operations-export.csv", "/README.md",
 		"/.ENV.LOCAL", "/factory-private.json.", "/factory-private.json%20", "/factory-private.json::$DATA",
 		"/%2eenv.local", "/%252eenv.local", "/assets/glb/custom.glb", "/assets/glb/car.glb.b64",
 		"/assets/thumbnails/custom.png", "/assets/studio-private.svg", "/js/injected.js", "/other/", "/other/index.html",
