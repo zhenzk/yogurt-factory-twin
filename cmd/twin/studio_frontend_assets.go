@@ -3,17 +3,17 @@ package main
 
 func init() {
 	studioStaticFiles["/ui/chunk-3CKCWjdD.js"] = true
-	studioStaticFiles["/ui/chunk-B4d2M-4Z.js"] = true
 	studioStaticFiles["/ui/chunk-CFjcvaR1.js"] = true
 	studioStaticFiles["/ui/chunk-Cj3GjxWZ.js"] = true
 	studioStaticFiles["/ui/chunk-CXTNJ7rM.js"] = true
 	studioStaticFiles["/ui/chunk-CZGMhF0D.js"] = true
-	studioStaticFiles["/ui/chunk-mRrqpOBM.js"] = true
+	studioStaticFiles["/ui/chunk-CzoS7lbd.js"] = true
+	studioStaticFiles["/ui/chunk-htKXzmQj.js"] = true
 	studioStaticFiles["/ui/entry-editor-CO09a1ov.css"] = true
 	studioStaticFiles["/ui/platform-DXjJw11c.js"] = true
 	studioStaticFiles["/ui/platform-vsoD3S3s.css"] = true
 	studioStaticFiles["/ui/shared-BHck7-dV.css"] = true
-	studioStaticFiles["/ui/spatial-scene-DTU_TfIQ.css"] = true
-	studioStaticFiles["/ui/studio-runtime-page-C3t2CQ_D.js"] = true
-	studioStaticFiles["/ui/studio-visit-page-BdsNlZO6.js"] = true
+	studioStaticFiles["/ui/spatial-scene-MBGvSGUn.css"] = true
+	studioStaticFiles["/ui/studio-runtime-page-CS7DANz7.js"] = true
+	studioStaticFiles["/ui/studio-visit-page-D_b5whmH.js"] = true
 }

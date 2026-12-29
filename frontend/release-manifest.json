@@ -4,7 +4,7 @@
     {
       "path": "factory.html",
       "bytes": 1197,
-      "sha256": "0d900c32755a6bb0ae2fa5bb8b026d0448054b2a7ae8cd3ae06dcc94b1a36065"
+      "sha256": "10f800cc4f1e0bb3cfba9e9a0f10ef4a2d26de3ca512e8cb23c54f1fcd8caddf"
     },
     {
       "path": "platform.html",
@@ -14,27 +14,22 @@
     {
       "path": "studio-runtime-page.html",
       "bytes": 1018,
-      "sha256": "27c7a93466b01094d82ec2a6a305d55eaa584878b977e557ac99ef87f83e2197"
+      "sha256": "0bb8117c8e0f81dd4dda287e73d642d3e0a1d977dc9b6480b901914664de5c97"
     },
     {
       "path": "studio-visit-page.html",
       "bytes": 898,
-      "sha256": "e82954ff3b42ed999ccabff1d2b83ed017439285fd65719c114b0d6d43c50f16"
+      "sha256": "2b7754d6e6210580126f563a6e43fbda75f9582ff0326eb1a0d1b7b5802f8264"
     },
     {
       "path": "studio-workshop.html",
       "bytes": 1198,
-      "sha256": "05a03a3e8138c4f05756a1ef7e42af942cdbf54449b9c55fc6875793e940a397"
+      "sha256": "60f34615bfd4ce5ec3bb6788a29845c66fa16be6dcc47cdd3522ffabcd5c1f74"
     },
     {
       "path": "ui/chunk-3CKCWjdD.js",
       "bytes": 22896,
       "sha256": "bf6b6ee9758813975db497bf887b46d103818774a91554fbcb9b720fb4cd8346"
-    },
-    {
-      "path": "ui/chunk-B4d2M-4Z.js",
-      "bytes": 3473,
-      "sha256": "7e0c4633b34a5c3185edbcb10fc538ac1c4e40452bdd88c094b9e35cee6a3eb5"
     },
     {
       "path": "ui/chunk-CFjcvaR1.js",
@@ -57,9 +52,14 @@
       "sha256": "09aacc86ebd9d1bb386792cbb014afbac8ff73f736fe856183fcdfed0c2c319a"
     },
     {
-      "path": "ui/chunk-mRrqpOBM.js",
+      "path": "ui/chunk-CzoS7lbd.js",
       "bytes": 161095,
-      "sha256": "dd5ea4bece5adfcecc446aa207dddc51139734005ba20edda79d79233779bfb4"
+      "sha256": "733f16bb2cf3d15eb857efb2c3a7a67c671ceeaf3de7851cb3460de93adc133a"
+    },
+    {
+      "path": "ui/chunk-htKXzmQj.js",
+      "bytes": 3637,
+      "sha256": "8b2a5948904965e94cd1d202084e71dd04592255e7fb604470f05aa25c11d9c2"
     },
     {
       "path": "ui/entry-editor-CO09a1ov.css",
@@ -82,19 +82,19 @@
       "sha256": "527c037f860e717b692f18a16cf5089543306568dc4c5934f25dd3e01defb797"
     },
     {
-      "path": "ui/spatial-scene-DTU_TfIQ.css",
-      "bytes": 3369,
-      "sha256": "2aec4046a1e2d68327ec09fa882604f1a2cba5d073e402bc4a20bf3dd411e851"
+      "path": "ui/spatial-scene-MBGvSGUn.css",
+      "bytes": 5583,
+      "sha256": "7cb8c61f8b05765edde67debb18b4eaaba914d17546d587ab21c58d5faabd117"
     },
     {
-      "path": "ui/studio-runtime-page-C3t2CQ_D.js",
-      "bytes": 18401,
-      "sha256": "6cb9459813b7bff019ff9d690082f00b1a2266616b7b8389b65220f2cbc01ac8"
+      "path": "ui/studio-runtime-page-CS7DANz7.js",
+      "bytes": 22293,
+      "sha256": "a1d380ec1a8bc1e2bb6bdde645aa96cf09850e714dd6ee4282356cbe35c9505c"
     },
     {
-      "path": "ui/studio-visit-page-BdsNlZO6.js",
+      "path": "ui/studio-visit-page-D_b5whmH.js",
       "bytes": 14106,
-      "sha256": "ac8326deba2d1adb334ced951deb661048f588a6b4b94e16174427517fe48180"
+      "sha256": "9cd3458caee360579ae8940d32b767cf63e14dbb4cb6c4ec0fb3cdad4b7767bd"
     }
   ]
 }
