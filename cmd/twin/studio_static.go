@@ -64,7 +64,7 @@ var studioDemoConfig = map[string]bool{
 
 // Immutable built-in release assets; operator models use authenticated APIs.
 var studioBuiltinNames = []string{
-	"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor",
+	"agv", "aircompressor", "boiler", "car", "chiller", "cip", "cip-realistic", "coldstore", "conveyor",
 	"energybuilding", "factorybuilding", "fermenter", "filler", "homogenizer", "palletizer",
 	"pasteurizer", "silo", "truck", "warehousebuilding", "officebuilding", "site-sign", "firehydrant", "landscapetree", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack",
 }

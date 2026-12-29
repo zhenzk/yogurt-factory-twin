@@ -142,7 +142,7 @@ type portableResult struct {
 func portableSHA(data []byte) string { h := sha256.Sum256(data); return hex.EncodeToString(h[:]) }
 func portableWarnings() []string {
 	return []string{
-		"仅复制草稿布局、模型、贴图、底图和导览草稿；不包含点位、数据标签点位绑定、连接配置、凭据、部署信息、审批和历史发布。",
+		"仅复制草稿布局、模型、贴图、底图和导览草稿；不包含点位、大屏布局及绑定、数据标签点位绑定、连接配置、凭据、部署信息、审批和历史发布。",
 		"模型/图片为原始完整文件，名称及介绍是用户填写的文案。分享前请人工审查内容及使用授权；包摘要不代表来源真实性。",
 		"导入为新工厂且不自动发布业务或访客页面；现场资料和实际数据仍需独立核验。"}
 }

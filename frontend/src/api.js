@@ -25,6 +25,7 @@ export const assetCatalog=new Map(Object.entries({
  car:['厂区车辆','厂区环境','汽车 轿车'],
  chiller:['冷水机组','公用工程','冷却机组 制冷 冷机'],
  cip:['CIP 清洗站','生产设备','清洗 CIP'],
+ 'cip-realistic':['CIP 清洗站（工业细节版）','生产设备','清洗 CIP 不锈钢 拉丝 工业 实体细节'],
  coldstore:['冷库','厂房建筑','冷仓 冷藏库'],
  conveyor:['带式输送机','仓储物流','传送带 输送带'],
  fermenter:['不锈钢发酵罐','生产设备','发酵 罐体'],

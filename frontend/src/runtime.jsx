@@ -4,6 +4,7 @@ import {AccessDialog,HealthTag,useHealth} from './shared.jsx';
 import {copy,editorURL,headers,request,runtimeURL} from './api.js';
 import {Scene,SceneTools,floorOf,selectedFloor,scopeTiles,scopedEntries,layoutExtent} from './spatial-scene.jsx';
 import {partLabel} from './model-parts.js';
+import {DashboardRuntime} from './dashboard-view.jsx';
 const q=new URLSearchParams(location.search),path=location.pathname,m=/^\/runtime\/([\w-]+)\.html$/.exec(path),w=/^\/(?:runtime\/)?workshops\/([\w-]+)\/([\w-]+)\.html$/.exec(path);
 const fid=w?.[1]||m?.[1]||q.get('id')||q.get('factory'),wid=w?.[2]||q.get('workshop')||'',requested=q.get('device')||'';
 const go=(workshop='',floor='',device='',detail=false)=>{const p=new URLSearchParams();if(floor)p.set('floor',floor);if(device)p.set('device',device);if(detail)p.set('detail','1');const current=new URLSearchParams(location.search);for(const k of ['screen','preview'])if(current.get(k)==='1')p.set(k,'1');return runtimeURL(fid,workshop||undefined)+(p.size?'?'+p:'')};
@@ -13,7 +14,7 @@ const agrees=(row,p)=>{if(!row||!p?.State||row.TileID!==p.State.TileID||row.Stat
 const countPoints=t=>Number.isInteger(t?.PointCount)?t.PointCount:(t?.Points||[]).length;
 const countDisplay=t=>Number.isInteger(t?.DisplayPointCount)?t.DisplayPointCount:(t?.Points||[]).filter(p=>p.Display!==false).length;
 const nodeKey=v=>String(v||'').toLowerCase(),nodeSuffix=v=>nodeKey(v).replace(/^[a-z]+\d+_/i,'');
-export default function Runtime(){
+function NormalRuntime(){
  const {message}=App.useApp(),health=useHealth(),client=useMemo(()=>window.StudioRuntime?.client(headers),[]);
  const [snap,setSnap]=useState(null),[loadError,setLoadError]=useState(null),[reload,setReload]=useState(0),[selectedID,setSelectedID]=useState(requested),[directory,setDirectory]=useState(true),[query,setQuery]=useState(''),[alarmOnly,setAlarmOnly]=useState(false),[access,setAccess]=useState(false),[account,setAccount]=useState(null),[shareURL,setShareURL]=useState(''),[shareHost,setShareHost]=useState(location.hostname),[loadedLink,setLoadedLink]=useState(''),[fullScreenMode,setFullScreenMode]=useState(q.get('screen')==='1'||q.get('preview')==='1'),[pureDetail,setPureDetail]=useState(false),[pureControlsOpen,setPureControlsOpen]=useState(false),[data,setData]=useState({rows:[],readings:[],error:'',id:'',live:false}),[parts,setParts]=useState([]),[partInfo,setPartInfo]=useState(null),[part,setPart]=useState(''),[explosion,setExplosion]=useState(0),[geometry,setGeometry]=useState({}),[pointQuery,setPointQuery]=useState(''),[allPoints,setAllPoints]=useState(false),[pointPage,setPointPage]=useState(1),sceneRef=useRef(null),nativeOwned=useRef(false),authPrompted=useRef(false);
  const f=snap?.Factory,ws=(f?.Workshops||[]).find(t=>t.ID===wid&&t.Kind!=='equipment'),floor=selectedFloor(ws,requested,q.get('floor')),tiles=scopeTiles(f,ws,floor),selected=tiles.find(t=>t.ID===selectedID),deep=q.get('detail')==='1'&&!!requested&&!!tiles.find(t=>t.ID===requested&&t.Kind==='equipment'),demo=snap?.Mode==='demo',version=snap?.Release?.Version;
@@ -101,3 +102,6 @@ export default function Runtime(){
  <AccessDialog open={access} onClose={()=>setAccess(false)} onChanged={()=>location.reload()}/><Modal title="分享已发布运行链接" open={!!shareURL} onCancel={()=>setShareURL('')} footer={<Button type="primary" disabled={!validShare} onClick={async()=>{if(await copy(shareURL))message.success('已复制');else message.info('请手动复制链接')}}>复制链接</Button>}><p>同一内网的查看者需要可达服务器地址。</p><Input value={shareHost} status={validShare?undefined:'error'} onChange={e=>adjustShare(e.target.value)} aria-label="服务器主机名"/>{!validShare&&<Typography.Text type="danger">请输入主机名或内网 IP，不含端口与路径。</Typography.Text>}<Input.TextArea readOnly value={shareURL} autoSize style={{marginTop:8}} aria-label="分享运行链接"/></Modal>
  </main>
 }
+
+// Explicit published dashboard mode is separate; legacy pure links take priority.
+export default function Runtime(){return q.get('mode')==='dashboard'&&q.get('screen')!=='1'&&q.get('preview')!=='1'?<DashboardRuntime/>:<NormalRuntime/>}

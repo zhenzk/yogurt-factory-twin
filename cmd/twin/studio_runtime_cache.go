@@ -15,6 +15,7 @@ type studioRuntimeCache struct {
 	rel       StudioRelease
 	head      StudioHead
 	summaries map[string]runtimeSummaryEntry
+	dashboard *dashboardRuntimeEntry
 }
 type runtimeSummaryEntry struct {
 	at          time.Time
@@ -43,6 +44,7 @@ func (s *Server) activeRuntimeSnapshot(id string) (StudioFactory, StudioRelease,
 	}
 	c.id, c.f, c.rel, c.head = id, f, rel, actual
 	c.summaries = map[string]runtimeSummaryEntry{}
+	c.dashboard = nil
 	return f, rel, actual, nil
 }
 func (s *Server) cachedRuntimeSummary(id string, h StudioHead, f StudioFactory, workshop string) ([]StudioState, bool) {

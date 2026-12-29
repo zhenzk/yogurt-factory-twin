@@ -492,8 +492,22 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		http.ServeContent(w, r, aid, time.Time{}, bytes.NewReader(blob))
 		return
 	}
-	if !s.studioDemo && len(parts) == 2 && (parts[1] == "summary" || parts[1] == "points") && studioFactoryHasMQTT(f) && !studioMQTTCanReadTelemetry(r) {
+	if !s.studioDemo && len(parts) == 2 && (parts[1] == "summary" || parts[1] == "points" || parts[1] == "dashboard") && studioFactoryHasMQTT(f) && !studioMQTTCanReadTelemetry(r) {
 		errJSON(w, 403, "Authenticated business viewer required for live telemetry")
+		return
+	}
+	if len(parts) == 2 && parts[1] == "dashboard" {
+		if f.Dashboard == nil {
+			errJSON(w, 404, "未发布大屏布局")
+			return
+		}
+		out, e := s.cachedDashboard(id, h, f, rel)
+		if e != nil {
+			errJSON(w, 422, "发布大屏布局无效")
+			return
+		}
+		w.Header().Set("Cache-Control", "private,no-store")
+		writeJSON(w, 200, out)
 		return
 	}
 	if len(parts) == 2 && parts[1] == "summary" {

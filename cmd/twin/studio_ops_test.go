@@ -23,7 +23,7 @@ func TestStudioTemplatesSemanticAssets(t *testing.T) {
 		t.Fatal(e)
 	}
 	templates := standardStudioTemplates()
-	if len(templates) != 19 {
+	if len(templates) != 20 {
 		t.Fatal(len(templates))
 	}
 	for _, v := range templates {

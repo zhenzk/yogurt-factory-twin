@@ -39,6 +39,7 @@ func standardStudioTemplates() []StudioTemplate {
 	}
 	return []StudioTemplate{
 		visual("sanitaryskid", "卫生泵阀工艺撬", "生产设备", "SKID 通用卫生流程", 3.6, 2.2),
+		visual("cip-realistic", "CIP 清洗站（工业细节版）", "生产设备", "CIP 通用工业示意", 5.2, 1.7825),
 		visual("cipdualskid", "双罐 CIP 清洗模块", "公共工程", "CIP 通用双罐", 4.6, 2.5),
 		visual("platecoolerskid", "板式换热循环模块", "公共工程", "HX 通用循环", 4, 2.3),
 		visual("palletrack", "三层托盘货架", "厂内物流", "RACK 通用托盘货架", 5.6, 1.405),

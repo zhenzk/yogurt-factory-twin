@@ -105,6 +105,21 @@ def build(src, out):
         obj.parent = root
         obj.scale = tuple(v/2 for v in c["size"])
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        # A deterministic industrial finish, never AI-supplied code. Keep the
+        # dimensions, named component and flat cap geometry; only soften
+        # manufactured edges and cylindrical/spherical side normals.
+        if shape == "box":
+            bevel = obj.modifiers.new("industrial_edge_break", "BEVEL")
+            bevel.width = min(.008, min(c["size"]) * .025)
+            bevel.segments = 2
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.modifier_apply(modifier=bevel.name)
+        elif shape in {"cylinder", "cone"}:
+            for face in obj.data.polygons:
+                face.use_smooth = abs(face.normal.z) < .9999
+        elif shape == "sphere":
+            for face in obj.data.polygons:
+                face.use_smooth = True
         obj.location = tuple(c["position"])
         obj.rotation_euler[2] = math.radians(c["rotationZ"])
         rgb = tuple(linear(int(c["color"][i:i+2],16)/255) for i in (1,3,5))

@@ -27,7 +27,7 @@ const studioMaxTotal = 512 << 20
 var studioSlots = make(chan struct{}, 2)
 var studioIDPattern = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
 var studioColorPattern = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
-var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "officebuilding", "site-sign", "firehydrant", "landscapetree", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
+var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller", "cip", "cip-realistic", "coldstore", "conveyor", "fermenter", "filler", "homogenizer", "palletizer", "pasteurizer", "silo", "truck", "factorybuilding", "energybuilding", "warehousebuilding", "officebuilding", "site-sign", "firehydrant", "landscapetree", "sanitaryskid", "cipdualskid", "platecoolerskid", "palletrack"}
 
 type StudioConnection struct {
 	From, To, Kind string
@@ -78,6 +78,7 @@ type StudioBaseMap struct {
 	Hidden       bool    `json:",omitempty"`
 }
 type StudioFactory struct {
+	Dashboard                                         *StudioDashboard `json:",omitempty"`
 	ID, Name, Description, GroundColor, GroundTexture string
 	Revision                                          int
 	CellSize                                          float64
@@ -388,7 +389,10 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 	if e := validateStudioConnections(f.Connections, f.Workshops); e != nil {
 		return e
 	}
-	return check(f.Workshops, true, 0, 0, nil)
+	if e := check(f.Workshops, true, 0, 0, nil); e != nil {
+		return e
+	}
+	return validateStudioDashboard(*f)
 }
 func studioWriteAccess(r *http.Request) *authErr {
 	_, e := checkWrite(r)
@@ -436,6 +440,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	case p == "mqtt" || strings.HasPrefix(p, "mqtt/"):
 		s.studioMQTTRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "dashboard-ai/"):
+		s.studioDashboardAIRoute(w, r, p)
 		return
 	case strings.HasPrefix(p, "scene-ai/"):
 		s.studioSceneAIRoute(w, r, p)
@@ -799,6 +806,8 @@ func studioBuiltinName(stem string) string {
 		return "冷水机组"
 	case "cip":
 		return "CIP 清洗站"
+	case "cip-realistic":
+		return "CIP 清洗站（工业细节版）"
 	case "coldstore":
 		return "冷库"
 	case "conveyor":
