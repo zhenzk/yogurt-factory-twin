@@ -68,8 +68,8 @@ func (s *Server) saveStudioDraftWithHookLocked(r *http.Request, f *StudioFactory
 	next := *f
 	next.Revision++
 	data, e := json.Marshal(next)
-	if e != nil || len(data) > studioSceneMaxBytes {
-		return draftError(400, "工厂文档超出 2 MiB 或格式无效")
+	if e != nil || len(data) > studioFactoryMaxBytes {
+		return draftError(400, "工厂文档超出 32 MiB 或格式无效")
 	}
 	tx, e := s.db.Begin()
 	if e != nil {
@@ -499,7 +499,7 @@ func (s *Server) sceneProposal(id string, req studioSceneRequest) (studioSceneRe
 		return result, draftError(409, "该工厂已更新，请刷新并重新预览")
 	}
 	var f StudioFactory
-	if len(raw) > studioSceneMaxBytes || json.Unmarshal([]byte(raw), &f) != nil || f.ID != id || f.Revision != revision {
+	if len(raw) > studioFactoryMaxBytes || json.Unmarshal([]byte(raw), &f) != nil || f.ID != id || f.Revision != revision {
 		return result, draftError(500, "工厂数据损坏或版本不一致")
 	}
 	changes := make([]string, 0, len(req.Commands))
@@ -514,8 +514,8 @@ func (s *Server) sceneProposal(id string, req studioSceneRequest) (studioSceneRe
 		return result, draftError(400, e.Error())
 	}
 	doc, e := json.Marshal(f)
-	if e != nil || len(doc) > studioSceneMaxBytes {
-		return result, draftError(400, "工厂文档超出 2 MiB 或格式无效")
+	if e != nil || len(doc) > studioFactoryMaxBytes {
+		return result, draftError(400, "工厂文档超出 32 MiB 或格式无效")
 	}
 	// Canonical object keys plus ordered operations bind the preview to both
 	// resulting document and the exact command sequence/revision.

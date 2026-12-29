@@ -4,57 +4,57 @@
     {
       "path": "factory.html",
       "bytes": 973,
-      "sha256": "088da892e9afac2c765c30d2a3296d851032f8250a60a7aa03aaeb94c9f79567"
+      "sha256": "d6226b9f7c44c161686bd1fc84cc15c821fdc27a62efe060272f313b0ef5672c"
     },
     {
       "path": "platform.html",
       "bytes": 964,
-      "sha256": "05ac6576c540aa273781c5f9065b82b17b09870a18158e0c0ffa122a7b9a5005"
+      "sha256": "fa06374cf529d2b868e6601a2e50bd1cbf680c0b6795895637fe0c2bccbafb14"
     },
     {
       "path": "studio-runtime-page.html",
       "bytes": 948,
-      "sha256": "95a1891133f5e0821639ca9e52ef9a4ec54b26e88edc4698803a303543b8b1d3"
+      "sha256": "c9ee145d38227483b019e0df46e95088bd7e20d7df7ab22f702d28931a55c34b"
     },
     {
       "path": "studio-visit-page.html",
       "bytes": 898,
-      "sha256": "490a590bc24b32731ad84499d2369812d025809bdc9c68d238b11656820a2705"
+      "sha256": "3596165fac713b8332654994ae0d2b91f6f3fbd4d90455d29393660ba35b6303"
     },
     {
       "path": "studio-workshop.html",
       "bytes": 974,
-      "sha256": "7cf6d2c6969b68c1de28d2edeadf77dc3794172d08162fc70dd795678bc2c6b7"
+      "sha256": "db793ed61eb4ec238d0a1493b5bdc4917267cfe850f2683ad4fb9f4153448615"
     },
     {
-      "path": "ui/chunk-B2HzIAGz.js",
-      "bytes": 156022,
-      "sha256": "a404133f252ed90f53d5a85f3e3e38ff58c36def7f40cfa9dab7a1984bb5a3e2"
-    },
-    {
-      "path": "ui/chunk-BBY6j16M.js",
+      "path": "ui/chunk-Bbpi2hJE.js",
       "bytes": 22896,
-      "sha256": "38e598318b68308d8bc0c7d98c59a72c951ce441e18e5cb2e59005bec366022e"
+      "sha256": "ff2a38d3fa1a865d19fa44a8c2353e8f5b90a02fc481ec6157517ce4d99b2117"
     },
     {
-      "path": "ui/chunk-BW_3WuR1.js",
-      "bytes": 11427,
-      "sha256": "1eeb4cd4cff3846b37464abb002bedeabc3dd1265bb5777840a3fc67cd375650"
+      "path": "ui/chunk-BVnFAao7.js",
+      "bytes": 260435,
+      "sha256": "92764907905af49f968bd9d10f6cfade35a946af2bb254d5071628a6433157e7"
     },
     {
-      "path": "ui/chunk-C84msqhz.js",
-      "bytes": 813207,
-      "sha256": "7cb6bf5a57bf50c410eec4ee0e490c3598c631e3bcbc292c0676ca89354387ee"
+      "path": "ui/chunk-CKw0S1Qg.js",
+      "bytes": 168866,
+      "sha256": "2baaba443f3d1f78440cd3c19a12fe115c6150f9b194afd4ae90438362854701"
     },
     {
-      "path": "ui/chunk-CtPDPYS9.js",
+      "path": "ui/chunk-CWzXSEgo.js",
       "bytes": 3462,
-      "sha256": "db780492e94febafa0cb2400aa9104c2763dac2c264ce13e38b73601289e272a"
+      "sha256": "5a1cd74be438aa7fde510bbfe7aa230a12411750205c07707dfab86029df0085"
     },
     {
-      "path": "ui/chunk-LXMZnZJ9.js",
-      "bytes": 286892,
-      "sha256": "1b5ed425a9a495db229eaa33a7101f8bda46fdb059c078df88e3a1f304af6597"
+      "path": "ui/chunk-D3US6mHj.js",
+      "bytes": 813207,
+      "sha256": "d0b662f57489c2216d63f37391cb83c487f854cd93da59b5c9940ca7911a7662"
+    },
+    {
+      "path": "ui/chunk-DPhwrk0L.js",
+      "bytes": 37872,
+      "sha256": "9e4b67024f14fb97f4c4f66dc1cbadb12881b9ad473ab6dbb6a1bb4eabf5bf33"
     },
     {
       "path": "ui/entry-editor-BAlonFYK.css",
@@ -62,9 +62,9 @@
       "sha256": "fff3871cc4e9540ad8d08cb259cdf0f644df3fc93409504d7e8e705630a68d95"
     },
     {
-      "path": "ui/platform-DrHkUq_Y.js",
-      "bytes": 116908,
-      "sha256": "b561bcb0ddd971bceab58517e767ecf7854f8146e5c5e5331b4c6ce3e6130aac"
+      "path": "ui/platform-UnsVIwoe.js",
+      "bytes": 117821,
+      "sha256": "f4e42b9859056c10e6914a4da3d0cceb378dc6c3471e01aa9b449828c8cbd3eb"
     },
     {
       "path": "ui/platform-vsoD3S3s.css",
@@ -82,14 +82,14 @@
       "sha256": "2aec4046a1e2d68327ec09fa882604f1a2cba5d073e402bc4a20bf3dd411e851"
     },
     {
-      "path": "ui/studio-runtime-page-CBhR_nma.js",
-      "bytes": 40413,
-      "sha256": "22be1c7efdec6da9a973d954c0d48318c28eca9016c30ae90d7c845730d6ca9b"
+      "path": "ui/studio-runtime-page-CX89321q.js",
+      "bytes": 42641,
+      "sha256": "d6a428e884a9cfdf20ff6d3af29447686de0cb3f4d9915b276f7e174eb5e4a0c"
     },
     {
-      "path": "ui/studio-visit-page-DlwY7BuG.js",
+      "path": "ui/studio-visit-page-DkgtRW50.js",
       "bytes": 14111,
-      "sha256": "673448f1bb20d1ab0c94e116212846e7364abb06bcba456f014aa9fc9b4dea3e"
+      "sha256": "bfbcfba7d557ad020cb2b2986c7f2c182756ecab481ad8bff36e213008aef251"
     }
   ]
 }

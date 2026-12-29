@@ -164,8 +164,9 @@ func (s *Server) studioMQTTRoute(w http.ResponseWriter, r *http.Request, p strin
 		writeJSON(w, 200, out)
 		return
 	case p == "mqtt/discover" && r.Method == http.MethodGet:
-		limit := 1000
-		if raw := r.URL.Query().Get("limit"); raw != "" {
+		q := r.URL.Query()
+		limit, offset := 1000, 0
+		if raw := q.Get("limit"); raw != "" {
 			n, e := strconv.Atoi(raw)
 			if e != nil || n < 1 || n > 2000 {
 				errJSON(w, 400, "Discover limit must be 1–2000")
@@ -173,22 +174,44 @@ func (s *Server) studioMQTTRoute(w http.ResponseWriter, r *http.Request, p strin
 			}
 			limit = n
 		}
+		if raw := q.Get("offset"); raw != "" {
+			n, e := strconv.Atoi(raw)
+			if e != nil || n < 0 || n > 100000 {
+				errJSON(w, 400, "Discover offset must be 0–100000")
+				return
+			}
+			offset = n
+		}
+		filter := studiomqtt.DiscoverFilter{SourceID: q.Get("sourceID"), Topic: q.Get("topic"), ClientID: q.Get("clientID"), Group: q.Get("group"), Query: q.Get("q")}
+		if len(filter.Query) > 256 || len(filter.SourceID) > 64 || len(filter.Topic) > 512 || len(filter.ClientID) > 256 || len(filter.Group) > 256 {
+			errJSON(w, 400, "Discover filter too long")
+			return
+		}
+		groupOnly := q.Get("groups") == "1"
 		c := m.current()
 		points := []studioMQTTDiscovered{}
 		groups := []studiomqtt.GroupInfo{}
+		total, groupTotal := 0, 0
 		status := studiomqtt.Status{SourceID: studioMQTTSourceID, State: "stopped"}
 		if c != nil {
-			for _, k := range c.Discover(limit) {
-				v := c.Lookup(k)
-				points = append(points, studioMQTTDiscovered{PointKey: k, Quality: v.Quality, SourceTime: mqttTime(v.SourceTime), ReceivedAt: mqttTime(v.ReceivedAt), Value: v.Value, IoTDBMapping: studiomqtt.IoTDBMapping(k.Group, k.Key)})
-			}
-			groups = c.Groups(limit)
-			if groups == nil {
-				groups = []studiomqtt.GroupInfo{}
+			if groupOnly {
+				groups, total = c.GroupsPage(filter, offset, limit)
+				groupTotal = total
+			} else {
+				keys, n := c.DiscoverPage(filter, offset, limit)
+				total = n
+				for _, k := range keys {
+					v := c.Lookup(k)
+					points = append(points, studioMQTTDiscovered{PointKey: k, Quality: v.Quality, SourceTime: mqttTime(v.SourceTime), ReceivedAt: mqttTime(v.ReceivedAt), Value: v.Value, IoTDBMapping: studiomqtt.IoTDBMapping(k.Group, k.Key)})
+				}
+				// Legacy clients get a bounded first page of groups.
+				if offset == 0 {
+					groups, groupTotal = c.GroupsPage(filter, 0, min(limit, 512))
+				}
 			}
 			status = c.Status()
 		}
-		writeJSON(w, 200, map[string]any{"Points": points, "Groups": groups, "Status": status})
+		writeJSON(w, 200, map[string]any{"Points": points, "Groups": groups, "Status": status, "Total": total, "GroupTotal": groupTotal, "Offset": offset, "Limit": limit})
 		return
 	case (p == "mqtt/test" || p == "mqtt/start" || p == "mqtt/stop") && r.Method == http.MethodPost:
 		var empty struct{}

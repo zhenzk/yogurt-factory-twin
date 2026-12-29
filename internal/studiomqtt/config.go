@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	defaultRecords = 20000
+	defaultRecords = 75000
 	defaultStreams = 256
 )
 
@@ -147,7 +147,7 @@ func normalise(cfg Config) (Config, endpoint, error) {
 	if cfg.MaxStreams == 0 {
 		cfg.MaxStreams = defaultStreams
 	}
-	if cfg.MaxRecords < 1 || cfg.MaxRecords > 50000 || cfg.MaxStreams < 1 || cfg.MaxStreams > 512 {
+	if cfg.MaxRecords < 1 || cfg.MaxRecords > 100000 || cfg.MaxStreams < 1 || cfg.MaxStreams > 512 {
 		return cfg, ep, bad
 	}
 	if cfg.ClientID == "" {

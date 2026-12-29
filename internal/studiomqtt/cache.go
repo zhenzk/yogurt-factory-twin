@@ -2,6 +2,7 @@ package studiomqtt
 
 import (
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -64,13 +65,16 @@ type cachedPoint struct {
 	epoch            uint64
 }
 type dataCache struct {
-	mu        sync.RWMutex
-	cfg       Config
-	points    map[PointKey]cachedPoint
-	streams   map[streamKey]streamValue
-	status    Status
-	epoch     uint64
-	lastPrune time.Time
+	mu         sync.RWMutex
+	cfg        Config
+	points     map[PointKey]cachedPoint
+	streams    map[streamKey]streamValue
+	status     Status
+	epoch      uint64
+	lastPrune  time.Time
+	keys       []PointKey
+	indexMu    sync.Mutex
+	keyVersion uint64
 }
 
 func newDataCache(cfg Config) *dataCache {
@@ -192,6 +196,10 @@ func (c *dataCache) ingest(epoch uint64, topic string, payload []byte, received 
 		}
 		c.points[k] = cachedPoint{p.Value, p.number, env.SourceTime, received.UTC(), epoch}
 	}
+	if newCount > 0 {
+		c.keys = nil
+		c.keyVersion++
+	}
 	c.streams[stream] = streamValue{env.SourceTime, received.UTC()}
 	c.status.AcceptedPackets++
 	c.status.LastMessageAt = received.UTC()
@@ -204,6 +212,8 @@ func (c *dataCache) pruneLocked(now time.Time) {
 	for k, v := range c.points {
 		if v.received.Before(cutoff) {
 			delete(c.points, k)
+			c.keys = nil
+			c.keyVersion++
 		}
 	}
 	for k, v := range c.streams {
@@ -254,14 +264,23 @@ func (c *dataCache) lookup(k PointKey, now time.Time) Reading {
 	r.Quality = QualityOnline
 	return r
 }
-func (c *dataCache) discover(limit int) []PointKey {
-	if limit <= 0 {
-		return []PointKey{}
-	}
-	if limit > 2000 {
-		limit = 2000
-	}
+
+// DiscoverFilter retains all exact tuple strings. Query is a case-insensitive
+// substring, never used as a normalized identity.
+type DiscoverFilter struct {
+	SourceID, Topic, ClientID, Group, Query string
+}
+
+func (c *dataCache) sortedKeys() []PointKey {
+	c.indexMu.Lock()
+	defer c.indexMu.Unlock()
 	c.mu.RLock()
+	if c.keys != nil {
+		keys := c.keys
+		c.mu.RUnlock()
+		return keys
+	}
+	version := c.keyVersion
 	keys := make([]PointKey, 0, len(c.points))
 	for k := range c.points {
 		keys = append(keys, k)
@@ -280,41 +299,87 @@ func (c *dataCache) discover(limit int) []PointKey {
 		}
 		return a.Key < b.Key
 	})
-	if len(keys) > limit {
-		keys = keys[:limit]
+	c.mu.Lock()
+	if c.keyVersion == version {
+		c.keys = keys
 	}
+	c.mu.Unlock()
 	return keys
 }
-func (c *dataCache) groups(limit int) []GroupInfo {
-	if limit <= 0 {
-		return []GroupInfo{}
+func (f DiscoverFilter) match(k PointKey) bool {
+	return (f.SourceID == "" || f.SourceID == k.SourceID) && (f.Topic == "" || f.Topic == k.Topic) && (f.ClientID == "" || f.ClientID == k.ClientID) && (f.Group == "" || f.Group == k.Group)
+}
+func (f DiscoverFilter) matchText(k PointKey, query string, groupOnly bool) bool {
+	if query == "" {
+		return true
 	}
+	return strings.Contains(strings.ToLower(k.Group), query) || strings.Contains(strings.ToLower(k.Topic), query) || strings.Contains(strings.ToLower(k.ClientID), query) || strings.Contains(strings.ToLower(k.SourceID), query) || (!groupOnly && strings.Contains(strings.ToLower(k.Key), query))
+}
+func (c *dataCache) discoverPage(f DiscoverFilter, offset, limit int) ([]PointKey, int) {
+	out := []PointKey{}
+	if limit < 1 || offset < 0 {
+		return out, 0
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	q := strings.ToLower(f.Query)
+	total := 0
+	for _, k := range c.sortedKeys() {
+		if !f.match(k) || !f.matchText(k, q, false) {
+			continue
+		}
+		if total >= offset && len(out) < limit {
+			out = append(out, k)
+		}
+		total++
+	}
+	return out, total
+}
+func (c *dataCache) groupsPage(f DiscoverFilter, offset, limit int) ([]GroupInfo, int) {
+	out := []GroupInfo{}
+	if limit < 1 || offset < 0 {
+		return out, 0
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+	q := strings.ToLower(f.Query)
+	var current GroupInfo
+	total := 0
+	flush := func() {
+		if current.PointCount == 0 {
+			return
+		}
+		if total >= offset && len(out) < limit {
+			out = append(out, current)
+		}
+		total++
+	}
+	for _, k := range c.sortedKeys() {
+		if !f.match(k) || !f.matchText(k, q, true) {
+			continue
+		}
+		if current.PointCount > 0 && (current.Topic != k.Topic || current.ClientID != k.ClientID || current.Group != k.Group) {
+			flush()
+			current = GroupInfo{}
+		}
+		if current.PointCount == 0 {
+			current = GroupInfo{SourceID: k.SourceID, Topic: k.Topic, ClientID: k.ClientID, Group: k.Group}
+		}
+		current.PointCount++
+	}
+	flush()
+	return out, total
+}
+func (c *dataCache) discover(limit int) []PointKey {
+	a, _ := c.discoverPage(DiscoverFilter{}, 0, limit)
+	return a
+}
+func (c *dataCache) groups(limit int) []GroupInfo {
 	if limit > 512 {
 		limit = 512
 	}
-	type gkey struct{ t, c, g string }
-	counts := map[gkey]int{}
-	c.mu.RLock()
-	for k := range c.points {
-		counts[gkey{k.Topic, k.ClientID, k.Group}]++
-	}
-	c.mu.RUnlock()
-	list := make([]GroupInfo, 0, len(counts))
-	for k, v := range counts {
-		list = append(list, GroupInfo{c.cfg.SourceID, k.t, k.c, k.g, v})
-	}
-	sort.Slice(list, func(i, j int) bool {
-		a, b := list[i], list[j]
-		if a.Topic != b.Topic {
-			return a.Topic < b.Topic
-		}
-		if a.ClientID != b.ClientID {
-			return a.ClientID < b.ClientID
-		}
-		return a.Group < b.Group
-	})
-	if len(list) > limit {
-		list = list[:limit]
-	}
-	return list
+	a, _ := c.groupsPage(DiscoverFilter{}, 0, limit)
+	return a
 }

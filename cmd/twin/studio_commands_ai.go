@@ -37,7 +37,10 @@ func (s *Server) readStudioAIDraft(id string) (StudioFactory, string, *studioDra
 	if err != nil {
 		return f, "", draftError(500, "读取工厂失败")
 	}
-	if len(raw) > studioSceneMaxBytes || json.Unmarshal([]byte(raw), &f) != nil || f.ID != id || f.Revision != rev || rev < 1 {
+	if len(raw) > studioSceneMaxBytes {
+		return f, "", draftError(413, "该工厂文档超过 AI 场景编辑的 2 MiB 上限，请使用手动组态")
+	}
+	if json.Unmarshal([]byte(raw), &f) != nil || f.ID != id || f.Revision != rev || rev < 1 {
 		return f, "", draftError(500, "工厂数据损坏或版本不一致")
 	}
 	return f, raw, nil

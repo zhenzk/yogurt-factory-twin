@@ -19,6 +19,8 @@ const studioReleaseLimit = 40
 const studioReleaseBytes = 128 << 20
 
 type StudioPoint struct {
+	// Display controls default detail visibility, not binding or alarm evaluation. nil preserves historical visibility.
+	Display                               *bool `json:",omitempty"`
 	ID, Name, Unit, Source, Address, Node string
 	SourceID, Topic, ClientID, Group, Key string `json:",omitempty"`
 	Min, Max, Base, PeriodSec             float64
@@ -416,7 +418,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		}
 		defer release()
 	}
-	f, rel, h, e := studioGetActive(s.db, id)
+	f, rel, h, e := s.activeRuntimeSnapshot(id)
 	if errors.Is(e, sql.ErrNoRows) {
 		writeJSON(w, 404, map[string]any{"ok": false, "error": "该工厂尚未发布或已停用", "code": "not_published"})
 		return
@@ -430,6 +432,11 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 			errJSON(w, 500, "发布引用资产不可用")
 			return
 		}
+		if r.URL.Query().Get("compact") == "1" {
+			writeJSON(w, 200, compactRuntime(f, rel, h, a, s.studioModeName()))
+			return
+		}
+		f = cloneRuntimePointSlices(f)
 		for i := range f.Workshops {
 			for j := range f.Workshops[i].Points {
 				f.Workshops[i].Points[j].Address = ""
@@ -490,7 +497,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		return
 	}
 	if len(parts) == 2 && parts[1] == "summary" {
-		states, ok := s.studioSummary(f, r.URL.Query().Get("workshop"), time.Now().UTC())
+		states, ok := s.cachedRuntimeSummary(id, h, f, r.URL.Query().Get("workshop"))
 		if !ok {
 			errJSON(w, 404, "发布车间不存在")
 			return
@@ -528,7 +535,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		}
 		now := time.Now().UTC()
 		sample := s.studioSample(*tile, now)
-		writeJSON(w, 200, map[string]any{"Version": rel.Version, "TileID": tile.ID, "Readings": sample.Readings, "State": sample.State, "At": sample.State.At, "Mode": s.studioModeName()})
+		writeJSON(w, 200, map[string]any{"Version": rel.Version, "TileID": tile.ID, "Readings": sample.Readings, "Points": runtimePointMetadata(tile.Points), "State": sample.State, "At": sample.State.At, "Mode": s.studioModeName()})
 		return
 	}
 	errJSON(w, 404, "运行资源不存在")

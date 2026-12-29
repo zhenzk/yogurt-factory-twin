@@ -37,6 +37,7 @@ type Server struct {
 	studioDemo   bool
 	studioMock   *studioMockHTTP
 	studioMQTT   studioMQTTState
+	runtimeCache studioRuntimeCache
 	ai           *studioAI
 	db           *sql.DB
 	writeMu      sync.Mutex // 配置写操作串行化，读并发走 WAL

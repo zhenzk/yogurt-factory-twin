@@ -102,8 +102,31 @@ func studioID() (string, error) {
 func studioName(n string, max int) bool {
 	return strings.TrimSpace(n) != "" && utf8.RuneCountInString(n) <= max
 }
+
+const studioFactoryMaxBytes = 32 << 20
+const studioMaxObjectPoints = 1000
+const studioMaxFactoryPoints = 50000
+
+// Limit concurrent decoding/validation of large documents; other APIs and health remain independent.
+var studioFactoryWriteSlots = make(chan struct{}, 2)
+
+func studioAcquireFactoryWrite(w http.ResponseWriter) (func(), bool) {
+	select {
+	case studioFactoryWriteSlots <- struct{}{}:
+		return func() { <-studioFactoryWriteSlots }, true
+	default:
+		w.Header().Set("Retry-After", "1")
+		errJSON(w, 429, "工厂保存繁忙，请稍后重试")
+		return nil, false
+	}
+}
+
 func studioReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)
+	limit := int64(2 << 20)
+	if _, ok := dst.(*StudioFactory); ok {
+		limit = studioFactoryMaxBytes
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if e := d.Decode(dst); e != nil {
@@ -313,14 +336,14 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 			default:
 				return errors.New("无效区域类型")
 			}
-			if len(t.Points) > 32 {
-				return errors.New("每个对象最多 32 个数据点")
+			if len(t.Points) > studioMaxObjectPoints {
+				return errors.New("每个对象最多 1000 个数据点")
 			}
 			pointIDs := map[string]bool{}
 			for _, p := range t.Points {
 				pointCount++
-				if pointCount > 10000 {
-					return errors.New("单厂点位配置最多 10000 个")
+				if pointCount > studioMaxFactoryPoints {
+					return errors.New("单厂点位配置最多 50000 个")
 				}
 				if pointIDs[p.ID] {
 					return errors.New("同对象点位编号重复")
@@ -478,6 +501,11 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]any{"factories": out})
 	case p == "factories" && r.Method == http.MethodPost:
+		release, ok := studioAcquireFactoryWrite(w)
+		if !ok {
+			return
+		}
+		defer release()
 		var f StudioFactory
 		if e := studioReadJSON(w, r, &f); e != nil {
 			errJSON(w, 400, e.Error())
@@ -498,7 +526,11 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.ID = id
-		data, _ := json.Marshal(f)
+		data, encErr := json.Marshal(f)
+		if encErr != nil || len(data) > studioFactoryMaxBytes {
+			errJSON(w, 400, "工厂文档超过 32 MiB 或格式无效")
+			return
+		}
 		s.writeMu.Lock()
 		defer s.writeMu.Unlock()
 		if !studioAccountRecheck(w, r) {
@@ -561,6 +593,11 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, 200, f)
 		} else if r.Method == http.MethodPut {
+			release, ok := studioAcquireFactoryWrite(w)
+			if !ok {
+				return
+			}
+			defer release()
 			var f StudioFactory
 			if e := studioReadJSON(w, r, &f); e != nil {
 				errJSON(w, 400, e.Error())

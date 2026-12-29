@@ -40,6 +40,12 @@ func (c *Client) Status() Status                { return c.cache.snapshot() }
 func (c *Client) Lookup(k PointKey) Reading     { return c.cache.lookup(k, time.Now().UTC()) }
 func (c *Client) Discover(limit int) []PointKey { return c.cache.discover(limit) }
 func (c *Client) Groups(limit int) []GroupInfo  { return c.cache.groups(limit) }
+func (c *Client) DiscoverPage(f DiscoverFilter, offset, limit int) ([]PointKey, int) {
+	return c.cache.discoverPage(f, offset, limit)
+}
+func (c *Client) GroupsPage(f DiscoverFilter, offset, limit int) ([]GroupInfo, int) {
+	return c.cache.groupsPage(f, offset, limit)
+}
 
 // Start is deliberately explicit (not called by construction or a read).
 // The connection attempt/reconnect loop is asynchronous, with fixed bounds.

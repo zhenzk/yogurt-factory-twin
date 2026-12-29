@@ -16,7 +16,7 @@ import (
 const (
 	MaxPayloadBytes     = 256 << 10
 	MaxGroups           = 32
-	MaxPointsPerGroup   = 512
+	MaxPointsPerGroup   = 1000
 	MaxPointsPerMessage = 4096
 	MaxKeyBytes         = 256
 	MaxTopicBytes       = 512

@@ -149,7 +149,10 @@ func (s *Server) sceneAIContextUsing(a *studioAI, id string, in sceneAIRequest) 
 	if rev != in.Revision {
 		return out, draftError(409, "草稿已更新，请刷新后重新规划")
 	}
-	if len(raw) > studioSceneMaxBytes || json.Unmarshal([]byte(raw), &out.factory) != nil || out.factory.ID != id || out.factory.Revision != rev {
+	if len(raw) > studioSceneMaxBytes {
+		return out, draftError(413, "该工厂文档超过 AI 场景编辑的 2 MiB 上限，请使用手动组态")
+	}
+	if json.Unmarshal([]byte(raw), &out.factory) != nil || out.factory.ID != id || out.factory.Revision != rev {
 		return out, draftError(500, "草稿无效")
 	}
 	f := out.factory
