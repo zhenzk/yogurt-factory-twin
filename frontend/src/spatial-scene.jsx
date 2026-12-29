@@ -11,7 +11,7 @@ export function Scene({options,version,sceneRef,onSelect,onPartSelect,onParts,on
  cb.current={onSelect,onPartSelect,onParts,onGeometry,onReady,states,alarmParts};
  useEffect(()=>{if(!options||!host.current)return;let active=true,v=null;setBroken('');try{
   if(!window.StudioRenderer)throw Error('三维引擎未加载');
-  v=window.StudioRenderer.createPreview(host.current,{...options,status:status.current,onSelect:t=>cb.current.onSelect?.(t),onPartSelect:n=>cb.current.onPartSelect?.(n),onParts:n=>cb.current.onParts?.(n),onGeometry:(id,d)=>cb.current.onGeometry?.(id,d),onContextLost:()=>{if(active)setBroken('三维画面暂时不可用，仍可使用目录。')}});
+  v=window.StudioRenderer.createPreview(host.current,{...options,status:status.current,onSelect:t=>cb.current.onSelect?.(t),onPartSelect:n=>cb.current.onPartSelect?.(n),onParts:(n,info)=>cb.current.onParts?.(n,info),onGeometry:(id,d)=>cb.current.onGeometry?.(id,d),onContextLost:()=>{if(active)setBroken('三维画面暂时不可用，仍可使用目录。')}});
   sceneRef.current=v;if(cb.current.states)v.setStates(cb.current.states);if(cb.current.alarmParts)v.setPartAlarms?.(cb.current.alarmParts);cb.current.onReady?.(v);
  }catch(e){setBroken(e.message||'三维画面不可用')}
  return()=>{active=false;try{v?.dispose()}catch{}if(sceneRef.current===v)sceneRef.current=null};

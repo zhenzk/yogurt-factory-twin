@@ -1,8 +1,9 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,App,Button,Card,Checkbox,Collapse,Empty,Form,Input,InputNumber,Modal,Pagination,Select,Space,Tag,Typography} from 'antd';
-import {fetchLocal,request} from './api.js';
+import {request} from './api.js';
 import {useConfirm} from './shared.jsx';
 import {copyObject,uid} from './editor-geometry.js';
+import {modelParts,partLabel} from './model-parts.js';
 
 // No new server source type: the existing MQTT-without-exact-tuple representation
 // is deliberately a not-connected point. It must never read simulated values.
@@ -32,59 +33,20 @@ const safeTotal=(n,fallback)=>Number.isSafeInteger(n)&&n>=0?n:fallback;
 function discoveryURL({groups=false,group=null,offset=0,q=''}){const query=new URLSearchParams({limit:String(DISCOVERY_PAGE),offset:String(offset),q});if(groups)query.set('groups','1');if(group){for(const k of ['sourceID','topic','clientID','group'])query.set(k,group[k])}return '/api/studio/mqtt/discover?'+query.toString()}
 const mqttPointName=r=>Array.from(r.key.trim()).slice(0,64).join('')||'MQTT 点位';
 const initialLabel=p=>sourceOf(p)==='mqtt'?'MQTT · 已绑定':p?.Source==='simulate'?'已有数据配置':p?.Source==='iotdb'||p?.Source==='http'?'历史地址 · 未接入':'未接入';
-function partLabel(name){
- if(!name)return '整台设备';
- // Known human-readable aliases only, preserving the exact original GLB node name.
- const names={motor:'电机',pump:'泵',tank:'罐体',valve:'阀门',sensor:'传感器',body:'主体',impeller:'叶轮',fan:'风扇',compressor:'压缩机',pipe:'管路',inlet:'入口',outlet:'出口',shell:'外壳'};
- const normalized=name.toLowerCase();const match=Object.keys(names).find(k=>normalized===k||normalized.startsWith(k+'_')||normalized.startsWith(k+'.')||normalized.startsWith(k+'-'));
- return match?names[match]+' · '+name:name;
-}
-function parseNodes(blob){
- // Parse only the bounded GLB JSON chunk, never execute model data or load external URIs.
- return (async()=>{
-  if(blob.size<20||blob.size>32*1048576)throw Error('模型尺寸超出部件预览范围');
-  const h=new DataView(await blob.slice(0,20).arrayBuffer());
-  if(h.getUint32(0,true)!==0x46546c67||h.getUint32(4,true)!==2||h.getUint32(8,true)!==blob.size||h.getUint32(16,true)!==0x4e4f534a)throw Error('不是可读取的 GLB 2.0 模型');
-  const len=h.getUint32(12,true);if(len<2||len>4*1048576||20+len>blob.size)throw Error('模型部件清单过大，无法读取');
-  const gltf=JSON.parse(await blob.slice(20,20+len).text());
-  const nodes=gltf.nodes||[];if(!Array.isArray(nodes)||nodes.length>20000)throw Error('模型部件数量超出预览范围');
-  const meshes=new Set(),parents=new Map();
-  nodes.forEach((n,i)=>{if(Number.isInteger(n?.mesh)&&n.mesh>=0&&n.mesh<(gltf.meshes||[]).length)meshes.add(i);for(const child of Array.isArray(n?.children)?n.children:[]){if(Number.isInteger(child)&&child>=0&&child<nodes.length){const prev=parents.get(child)||[];prev.push(i);parents.set(child,prev)}}});
-  const visible=new Set(meshes),queue=[...meshes];
-  for(let i=0;i<queue.length;i++){for(const parent of parents.get(queue[i])||[]){if(!visible.has(parent)){visible.add(parent);queue.push(parent)}}}
-  const present=new Set();for(const [i,n] of nodes.entries()){if(present.size>=256)break;let v=n?.name;if(visible.has(i)&&typeof v==='string'&&v.trim()&&runeLength(v)<=120&&!/[\u0000-\u001f\u007f]/u.test(v))present.add(v)}
-  return [...present];
- })();
-}
-async function modelParts(model,signal){
- if(!model) return [];
- const built=/^builtin:([a-z0-9-]+)$/.exec(model);
- let blob;
- if(built){
-  const r=await fetch('/assets/glb/'+built[1]+'.glb',{credentials:'same-origin',redirect:'error',signal});
-  if(!r.ok)throw Error('内置模型暂不可读取');
-  const length=Number(r.headers.get('content-length'))||0;if(length>32*1048576)throw Error('模型太大');
-  blob=await r.blob();
- }else{
-  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(model))throw Error('模型标识不可读取');
-  blob=await fetchLocal('/api/studio/assets/'+encodeURIComponent(model),{blob:true,signal});
- }
- return parseNodes(blob);
-}
 const number=(label,id,value,onChange,props={})=><Form.Item label={label}><InputNumber id={id} style={{width:'100%'}} value={value} onChange={onChange} {...props}/></Form.Item>;
 
-export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,onSave,onCancel}){
+export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,initialPart=null,onSave,onCancel}){
  const {message}=App.useApp(),confirm=useConfirm();
  const [points,setPoints]=useState([]),[edit,setEdit]=useState(null),[source,setSource]=useState('none'),[records,setRecords]=useState([]),[recordState,setRecordState]=useState(''),[discovering,setDiscovering]=useState(false),[parts,setParts]=useState([]),[partState,setPartState]=useState(''),[partBusy,setPartBusy]=useState(false),[error,setError]=useState('');
  const [groups,setGroups]=useState([]),[groupState,setGroupState]=useState(''),[groupsLoading,setGroupsLoading]=useState(false),[groupInput,setGroupInput]=useState(''),[groupQuery,setGroupQuery]=useState(''),[groupOffset,setGroupOffset]=useState(0),[groupTotal,setGroupTotal]=useState(0),[pointInput,setPointInput]=useState(''),[pointQuery,setPointQuery]=useState(''),[pointOffset,setPointOffset]=useState(0),[pointTotal,setPointTotal]=useState(0);
  const [bulk,setBulk]=useState(false),[bulkGroup,setBulkGroup]=useState(''),[bulkSelection,setBulkSelection]=useState(new Map()),[bulkDisplay,setBulkDisplay]=useState(false),[selectingAll,setSelectingAll]=useState(false);
- const [boundQuery,setBoundQuery]=useState(''),[boundFilter,setBoundFilter]=useState('all'),[boundPage,setBoundPage]=useState(1),[marked,setMarked]=useState(new Set());
+ const [partFilter,setPartFilter]=useState(null),[boundQuery,setBoundQuery]=useState(''),[boundFilter,setBoundFilter]=useState('all'),[boundPage,setBoundPage]=useState(1),[marked,setMarked]=useState(new Set());
  const discoverCtl=useRef(null),groupCtl=useRef(null),bulkAllCtl=useRef(null),partCtl=useRef(null);
  const canMQTT=!demo&&!publicDemo;
  const stopRequests=()=>{discoverCtl.current?.abort();groupCtl.current?.abort();bulkAllCtl.current?.abort();partCtl.current?.abort();discoverCtl.current=groupCtl.current=bulkAllCtl.current=partCtl.current=null};
  function resetDiscovery(){setGroups([]);setGroupState('');setGroupsLoading(false);setGroupInput('');setGroupQuery('');setGroupOffset(0);setGroupTotal(0);setRecords([]);setRecordState('');setDiscovering(false);setPointInput('');setPointQuery('');setPointOffset(0);setPointTotal(0);setSelectingAll(false)}
- useEffect(()=>{if(open){stopRequests();setPoints(copyObject(tile.Points||[]));setEdit(null);setBulk(false);setBulkGroup('');setBulkSelection(new Map());setBulkDisplay(false);setMarked(new Set());setBoundQuery('');setBoundFilter('all');setBoundPage(1);setError('');resetDiscovery();setParts([]);setPartState('');setPartBusy(false)}return stopRequests},[open,tile.ID]);
- function begin(p){if(!p&&remaining<=0)return message.error('每个对象最多1000点、全厂最多50000点，请先移除不再需要的绑定。');stopRequests();setBulk(false);setEdit(copyObject(p||defaultPoint()));setSource(sourceOf(p||defaultPoint()));setError('');resetDiscovery();setParts([]);setPartState('');setPartBusy(false)}
+ useEffect(()=>{if(open){stopRequests();setPoints(copyObject(tile.Points||[]));setEdit(null);setBulk(false);setBulkGroup('');setBulkSelection(new Map());setBulkDisplay(false);setMarked(new Set());setPartFilter(initialPart);setBoundQuery('');setBoundFilter('all');setBoundPage(1);setError('');resetDiscovery();setParts([]);setPartState('');setPartBusy(false)}return stopRequests},[open,tile.ID,initialPart]);
+ function begin(p){if(!p&&remaining<=0)return message.error('每个对象最多1000点、全厂最多50000点，请先移除不再需要的绑定。');stopRequests();setBulk(false);setEdit(copyObject(p||{...defaultPoint(),Node:partFilter??''}));setSource(sourceOf(p||defaultPoint()));setError('');resetDiscovery();setParts([]);setPartState('');setPartBusy(false)}
  function beginBulk(){if(!canMQTT||remaining<=0)return;stopRequests();setEdit(null);setBulk(true);setBulkGroup('');setBulkSelection(new Map());setBulkDisplay(false);setError('');resetDiscovery();loadGroups(0,'')}
  function patch(k,v){setEdit(p=>({...p,[k]:v}));setError('')}
  function switchSource(v){setSource(v);if(v!=='mqtt'){discoverCtl.current?.abort();groupCtl.current?.abort();setDiscovering(false);setGroupsLoading(false)}setEdit(p=>{
@@ -121,11 +83,11 @@ export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,onSa
    if(ctl.signal.aborted)return;const unique=uniqueBy(result,pointId);if(unique.length!==expected)throw Error('采集清单已变化，请刷新后逐页选择');addSelected(unique);
   }catch(e){if(!ctl.signal.aborted)message.error('未应用批量选择：'+e.message)}finally{if(bulkAllCtl.current===ctl)setSelectingAll(false)}
  }
- function applyBulk(){if(!canMQTT||selectingAll||!bulkSelection.size)return;const added=[],existing=new Set(seenTuples);for(const r of bulkSelection.values()){const k=pointId(r);if(!validRecord(r)||existing.has(k))continue;existing.add(k);added.push({...defaultPoint(),...toTuple(r),Name:mqttPointName(r),Address:'',Display:bulkDisplay})}if(!added.length)return message.info('所选采集点已经绑定，无需重复添加。');if(added.length>remaining)return message.error('每个对象最多1000点、全厂最多50000点；此次未应用。');stopRequests();onSave([...points,...added])}
+ function applyBulk(){if(!canMQTT||selectingAll||!bulkSelection.size)return;const added=[],existing=new Set(seenTuples);for(const r of bulkSelection.values()){const k=pointId(r);if(!validRecord(r)||existing.has(k))continue;existing.add(k);added.push({...defaultPoint(),...toTuple(r),Name:mqttPointName(r),Node:partFilter??'',Address:'',Display:bulkDisplay})}if(!added.length)return message.info('所选采集点已经绑定，无需重复添加。');if(added.length>remaining)return message.error('每个对象最多1000点、全厂最多50000点；此次未应用。');stopRequests();onSave([...points,...added])}
  async function loadParts(){
   if(!tile.Model||partBusy)return;partCtl.current?.abort();const ctl=new AbortController();partCtl.current=ctl;setPartBusy(true);setPartState('');
   const timer=setTimeout(()=>ctl.abort(),12000);
-  try{const xs=await modelParts(tile.Model,ctl.signal);if(!ctl.signal.aborted){setParts(xs);setPartState(xs.length?'部件来自当前 GLB，名称保持原始绑定。':'当前模型未发现可命名部件，可使用整台设备。')}}
+  try{const result=await modelParts(tile.Model,ctl.signal);if(!ctl.signal.aborted){setParts(result.names);setPartState((result.names.length?'部件来自当前 GLB，名称保持原始绑定。':'当前模型未发现唯一可命名部件，可使用整台设备。')+(result.ambiguous.length?' '+result.ambiguous.length+' 个重复名称不可新绑定。':''))}}
   catch(e){if(!ctl.signal.aborted)setPartState('部件暂不可读取，可使用整台设备或保留现有绑定。')}
   finally{clearTimeout(timer);if(partCtl.current===ctl){setPartBusy(false);if(ctl.signal.aborted)setPartState('部件读取未完成；可保留现有绑定。')}}
  }
@@ -164,13 +126,13 @@ export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,onSa
  const matches=currentGroup?records.filter(r=>groupId(r)===groupId(currentGroup)):[];
  const keyOptions=matches.map(r=>({value:pointId(r),label:JSON.stringify(r.key)}));
  if(!bulk&&source==='mqtt'&&edit?.Key&&!matches.some(r=>pointId(r)===ownPoint(edit)))keyOptions.unshift({value:ownPoint(edit),label:JSON.stringify(edit.Key)+'（原绑定）'});
- const boundFiltered=points.filter(p=>(boundFilter==='all'||(boundFilter==='visible')===isDisplayed(p))&&(!boundQuery||[p.Name,p.Unit,p.Key,p.Group,p.ClientID,p.Topic,p.Node].some(v=>String(v||'').toLocaleLowerCase().includes(boundQuery.toLocaleLowerCase()))));
+ const boundFiltered=points.filter(p=>(partFilter===null||(p.Node||'')===partFilter)&&(boundFilter==='all'||(boundFilter==='visible')===isDisplayed(p))&&(!boundQuery||[p.Name,p.Unit,p.Key,p.Group,p.ClientID,p.Topic,p.Node].some(v=>String(v||'').toLocaleLowerCase().includes(boundQuery.toLocaleLowerCase()))));
  const boundCurrent=Math.min(boundPage,Math.max(1,Math.ceil(boundFiltered.length/BOUND_PAGE))),boundRows=boundFiltered.slice((boundCurrent-1)*BOUND_PAGE,boundCurrent*BOUND_PAGE);
  function markBound(id,checked){const n=new Set(marked);checked?n.add(id):n.delete(id);setMarked(n)}
  function markFiltered(){const n=new Set(marked);for(const p of boundFiltered)n.add(p.ID);setMarked(n)}
  function displayBulk(show){if(!marked.size)return;stopRequests();onSave(points.map(p=>marked.has(p.ID)?{...p,Display:show}:p))}
  const sourceOptions=[{value:'none',label:'未接入（暂不采集）'},...(canMQTT||source==='mqtt'?[{value:'mqtt',label:canMQTT?'MQTT 只读采集':'MQTT（保留原绑定，当前环境禁用采集）',disabled:!canMQTT&&source!=='mqtt'}]:[]),...(source==='simulate'?[{value:'simulate',label:'已有数据配置（保留）'}]:[]),...(source==='iotdb'?[{value:'iotdb',label:'历史 IoTDB 地址（未接入）'}]:[]),...(source==='http'?[{value:'http',label:'历史 HTTP 地址（未接入）'}]:[])];
- const partOptions=[{value:'',label:'整台设备（默认）'},...parts.map(name=>({value:name,label:partLabel(name)}))];if(edit?.Node&&!parts.includes(edit.Node))partOptions.push({value:edit.Node,label:'原绑定：'+partLabel(edit.Node)});
+ const partOptions=[{value:'',label:'整台设备（默认）'},...parts.map(name=>({value:name,label:partLabel(name)}))];if(edit?.Node&&!parts.includes(edit.Node))partOptions.push({value:edit.Node,label:(points.find(p=>p.ID===edit.ID)?.Node===edit.Node?'原绑定：':'当前部件：')+partLabel(edit.Node)});
  const discoveryControls=<>
   <Space wrap style={{marginBottom:8}}><Button id="pointRefreshDiscovery" loading={groupsLoading||discovering} disabled={!canMQTT||selectingAll} onClick={discover}>刷新已发现点位</Button>{!bulk&&edit?.Key&&<Tag color="blue">已选点位</Tag>}</Space>
   <Form.Item label="搜索分组（设备标识、分组或主题）"><Input.Search id="pointGroupSearch" value={groupInput} placeholder="搜索采集分组" allowClear disabled={!canMQTT||selectingAll} onChange={e=>setGroupInput(e.target.value)} onSearch={v=>loadGroups(0,v)}/></Form.Item>
@@ -188,8 +150,9 @@ export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,onSa
   {recordState&&<Typography.Paragraph type="secondary">{recordState}</Typography.Paragraph>}
  </>;
  return <Modal title={bulk?'批量绑定 MQTT 采集点':edit?(points.some(p=>p.ID===edit.ID)?'编辑点位':'新增点位'):'设备点位与运行信息'} open={open} width={bulk?780:edit?560:740} style={{top:24}} styles={{body:{maxHeight:'calc(100dvh - 160px)',overflowY:'auto'}}} onCancel={cancel} maskClosable={false} destroyOnHidden footer={bulk?<Space><Button onClick={cancel}>取消</Button><Button id="pointBulkApply" type="primary" disabled={!bulkSelection.size||selectingAll} onClick={applyBulk}>应用 {bulkSelection.size} 个绑定</Button></Space>:edit?<Space><Button onClick={cancel}>取消</Button><Button type="primary" onClick={apply}>应用点位</Button></Space>:<Button onClick={cancel}>关闭</Button>}>
- {bulk?<><Alert type="info" message="选择已有 MQTT 采集点；不修改采集源、不覆盖原绑定。配置只应用到本地草稿，仍需单独保存并发布。" style={{marginBottom:12}}/><Space wrap style={{marginBottom:12}}><Tag color="blue">已选择 {bulkSelection.size} / 剩余 {remaining} 个</Tag><Button id="pointBulkClear" size="small" disabled={!bulkSelection.size||selectingAll} onClick={()=>setBulkSelection(new Map())}>清空已选</Button><Checkbox id="pointBulkDisplay" checked={bulkDisplay} disabled={selectingAll} onChange={e=>setBulkDisplay(e.target.checked)}>新增点位默认在运行页显示</Checkbox></Space><Form layout="vertical">{discoveryControls}</Form><Typography.Paragraph type="secondary">批量绑定默认不在运行页展示。绑定后可按需选择关键点位默认显示；所有点位仍能在运行页搜索。跨分组、跨页保留已选项；默认名称来自原始点名。点位原名、消息主题及设备分组保持不变；已有精确绑定不重复添加。</Typography.Paragraph></>:!edit?<>
+ {bulk?<>{partFilter!==null&&<Alert type="info" message={'新增绑定归属：'+partLabel(partFilter)} style={{marginBottom:8}}/>}<Alert type="info" message="选择已有 MQTT 采集点；不修改采集源、不覆盖原绑定。配置只应用到本地草稿，仍需单独保存并发布。" style={{marginBottom:12}}/><Space wrap style={{marginBottom:12}}><Tag color="blue">已选择 {bulkSelection.size} / 剩余 {remaining} 个</Tag><Button id="pointBulkClear" size="small" disabled={!bulkSelection.size||selectingAll} onClick={()=>setBulkSelection(new Map())}>清空已选</Button><Checkbox id="pointBulkDisplay" checked={bulkDisplay} disabled={selectingAll} onChange={e=>setBulkDisplay(e.target.checked)}>新增点位默认在运行页显示</Checkbox></Space><Form layout="vertical">{discoveryControls}</Form><Typography.Paragraph type="secondary">批量绑定默认不在运行页展示。绑定后可按需选择关键点位默认显示；所有点位仍能在运行页搜索。跨分组、跨页保留已选项；默认名称来自原始点名。点位原名、消息主题及设备分组保持不变；已有精确绑定不重复添加。</Typography.Paragraph></>:!edit?<>
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:12}}><Typography.Text type="secondary">{points.length} / {POINT_LIMIT} 个点位 · 默认显示 {points.filter(isDisplayed).length} 个 · 全厂 {factoryPointCount} / {FACTORY_POINT_LIMIT} 点</Typography.Text><Space wrap><Button type="primary" id="pointAddSingle" disabled={remaining<=0} onClick={()=>begin(null)}>＋ 新增点位</Button>{canMQTT&&<Button id="pointAddBulk" disabled={remaining<=0} onClick={beginBulk}>批量绑定 MQTT</Button>}</Space></div>
+  {partFilter!==null&&<Alert type="info" message={<Space wrap><span>当前范围：{partLabel(partFilter)}</span><Button id="pointShowAllParts" size="small" onClick={()=>{setPartFilter(null);setBoundPage(1);setMarked(new Set())}}>查看整台全部点位</Button></Space>} style={{marginBottom:12}}/>}
   <Alert type="info" message="绑定决定采集；默认展示只决定运行页优先显示哪些点位。隐藏点仍保留绑定、报警配置和完整检索。" style={{marginBottom:12}}/>
   <Space wrap style={{marginBottom:12}}><Input.Search id="pointBoundSearch" placeholder="搜索点位、原名或分组" value={boundQuery} allowClear onChange={e=>{setBoundQuery(e.target.value);setBoundPage(1)}}/><Select id="pointBoundDisplayFilter" value={boundFilter} style={{minWidth:120}} options={[{value:'all',label:'全部点位'},{value:'visible',label:'默认显示'},{value:'hidden',label:'默认隐藏'}]} onChange={v=>{setBoundFilter(v);setBoundPage(1)}}/></Space>
   {points.length>0&&<Space wrap style={{marginBottom:12}}><Typography.Text type="secondary">已选择 {marked.size} 个</Typography.Text><Button id="pointMarkFiltered" size="small" disabled={!boundFiltered.length} onClick={markFiltered}>全选搜索结果（{boundFiltered.length}）</Button><Button size="small" disabled={!marked.size} onClick={()=>setMarked(new Set())}>清空选择</Button><Button id="pointDisplayShow" size="small" disabled={!marked.size} onClick={()=>displayBulk(true)}>设为默认显示</Button><Button id="pointDisplayHide" size="small" disabled={!marked.size} onClick={()=>displayBulk(false)}>设为默认隐藏</Button></Space>}

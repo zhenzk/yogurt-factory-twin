@@ -39,3 +39,5 @@
 
 .re-mobile-properties{display:none!important}
 @media(max-width:780px){.re-mobile-properties{display:inline-flex!important}}
+.re-context-menu{position:fixed;z-index:1050;width:220px;max-width:calc(100vw - 16px);padding:6px;background:#fff;border:1px solid #d9e2eb;border-radius:8px;box-shadow:0 8px 28px #142b4240}
+.re-context-menu .ant-btn{text-align:left;justify-content:flex-start;height:34px;padding-inline:10px}.re-context-title{font-size:12px;color:#657b8e;padding:6px 10px;border-bottom:1px solid #edf1f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px}
