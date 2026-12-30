@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -17,6 +18,7 @@ import (
 // IDs; no acquisition address, provider prompt, credential, HTML, script or URL.
 type StudioDashboardRef struct{ TileID, PointID string }
 type StudioDashboardWidget struct {
+	AIText                bool `json:",omitempty"`
 	ID, Title, Zone, Type string
 	Text                  string               `json:",omitempty"`
 	Refs                  []StudioDashboardRef `json:",omitempty"`
@@ -121,6 +123,9 @@ func validateStudioDashboard(f StudioFactory) error {
 		if !studioIDPattern.MatchString(w.ID) || ids[w.ID] || !dashboardPlain(w.Title, 80, true) || !dashboardPlain(w.Text, 240, false) {
 			return errors.New("大屏组件编号、名称或说明无效")
 		}
+		if w.AIText && (w.Type != "text" || dashboardNumericClaim(w.Text)) {
+			return errors.New("AI 静态说明不能代替可核验的点位读数")
+		}
 		ids[w.ID] = true
 		switch w.Zone {
 		case "left", "right", "top", "bottom":
@@ -178,11 +183,14 @@ func validateStudioDashboard(f StudioFactory) error {
 	return nil
 }
 
+type dashboardAISlot struct{ Zone, Type string }
 type dashboardAIReq struct {
-	Revision int
-	Prompt   string
-	Consent  bool
-	Refs     []StudioDashboardRef
+	Zone      string            `json:",omitempty"`
+	Structure []dashboardAISlot `json:",omitempty"`
+	Revision  int
+	Prompt    string
+	Consent   bool
+	Refs      []StudioDashboardRef
 }
 type dashboardAIRef struct{ Alias string }
 type dashboardAIWidget struct {
@@ -210,12 +218,54 @@ func dashboardContainsKey(d StudioDashboard, key string) bool {
 	}
 	return false
 }
+
+// A heuristic guard against presenting generated measurements as facts.
+// Static captions stay visibly labelled even when no pattern is detected.
+var errDashboardClaim = errors.New("AI 文案包含未经核验的指标数值，请改为点位组件或不带实绩数字的说明")
+var dashboardMeasurement = regexp.MustCompile(`(?i)[0-9０-９]+([.．,，][0-9０-９]+)*[ \t]*(%|％|吨|千克|公斤|千瓦时|度电|立方米|件|箱|瓶|℃|°[CF]|kwh|mwh|kw\b|m[w³]|kg\b|bar\b|mpa\b|kpa\b|rpm\b|t\b)`)
+var dashboardClaim = regexp.MustCompile(`(?i)(产出|产量|合格率|能耗|良率|达成率|开动率|稼动率|故障率|累计用[水电气]|OEE|yield|throughput|output|energy consumption)[^。！？\n]{0,12}[0-9０-９]`)
+
+func dashboardNumericClaim(s string) bool {
+	return dashboardMeasurement.MatchString(s) || dashboardClaim.MatchString(s)
+}
+
+func dashboardAIStructure(in dashboardAIReq) (string, error) {
+	if len(in.Structure) > dashboardMaxWidgets {
+		return "", errors.New("大屏结构超限")
+	}
+	zoneOK := func(z string) bool { return z == "left" || z == "right" || z == "top" || z == "bottom" }
+	if in.Zone != "" && !zoneOK(in.Zone) {
+		return "", errors.New("大屏区域无效")
+	}
+	for _, slot := range in.Structure {
+		if !zoneOK(slot.Zone) {
+			return "", errors.New("大屏结构区域无效")
+		}
+		switch slot.Type {
+		case "point", "points", "compare", "summary", "distribution", "alarms", "text":
+		default:
+			return "", errors.New("大屏结构类型无效")
+		}
+	}
+	var context string
+	if len(in.Structure) > 0 {
+		data, _ := json.Marshal(in.Structure)
+		context = "Existing widget positions and types (no names or values): " + string(data) + "\n"
+	}
+	if in.Zone != "" {
+		context += "Return a replacement ONLY for the " + in.Zone + " zone. Every widget must use that zone. Other panels and global settings are locked by the editor.\n"
+	}
+	return context, nil
+}
 func normalizeDashboardAI(raw, key string, f StudioFactory, refs []StudioDashboardRef) (StudioDashboard, error) {
 	bad := errors.New("AI 大屏方案未通过结构、范围或白名单检查")
 	var out StudioDashboard
 	var wire dashboardAIWire
 	if len(raw) > 32<<10 || sceneJSONUnique([]byte(raw)) != nil || sceneDecode([]byte(raw), &wire) != nil || len(wire.Widgets) < 1 || len(wire.Widgets) > dashboardMaxWidgets {
 		return out, bad
+	}
+	if dashboardNumericClaim(wire.Title) {
+		return out, errDashboardClaim
 	}
 	if key != "" && strings.Contains(raw, key) {
 		return out, bad
@@ -226,7 +276,10 @@ func normalizeDashboardAI(raw, key string, f StudioFactory, refs []StudioDashboa
 		aliases[fmt.Sprintf("p%d", i+1)] = r
 	}
 	for _, w := range wire.Widgets {
-		dst := StudioDashboardWidget{ID: w.ID, Title: w.Title, Zone: w.Zone, Type: w.Type, Text: w.Text}
+		if dashboardNumericClaim(w.Title) || dashboardNumericClaim(w.Text) {
+			return out, errDashboardClaim
+		}
+		dst := StudioDashboardWidget{AIText: w.Type == "text", ID: w.ID, Title: w.Title, Zone: w.Zone, Type: w.Type, Text: w.Text}
 		for _, r := range w.Refs {
 			x, ok := aliases[r.Alias]
 			if !ok {
@@ -255,7 +308,7 @@ func dashboardUnit(u string) string {
 	}
 }
 
-const dashboardAISystem = "You design read-only industrial factory dashboards. Return ONE JSON object only: {\"Title\":\"...\",\"Theme\":\"industrial\",\"LeftWidth\":24,\"RightWidth\":24,\"Widgets\":[{\"ID\":\"w1\",\"Title\":\"...\",\"Zone\":\"left\",\"Type\":\"point\",\"Refs\":[{\"Alias\":\"p1\"}]}]}. Themes: dark, light, industrial. Sidebar widths integers 20..36 percent. Zones left/right/top/bottom, maximum 6 per zone and 12 total. Types: text (Text plain required, no refs), point (one alias), points (one to eight aliases), summary (no refs), alarms (no refs), distribution (actual object status counts, no refs), compare (two to eight aliases, all must share an identical nonempty unit from context; never compare unknown units or convert units; current values only, no history). No other fields, no duplicate widget IDs or aliases, no scripts/HTML/URLs or fabricated values/trends/claims. Only aliases provided by user context, never invent references. Title and widget titles max 80 characters, Text max 240. Use Chinese labels if requested. Design choices are preview-only; actual operator must save and publish."
+const dashboardAISystem = "You design read-only industrial factory dashboards. Return ONE JSON object only: {\"Title\":\"...\",\"Theme\":\"industrial\",\"LeftWidth\":24,\"RightWidth\":24,\"Widgets\":[{\"ID\":\"w1\",\"Title\":\"...\",\"Zone\":\"left\",\"Type\":\"point\",\"Refs\":[{\"Alias\":\"p1\"}]}]}. Themes: dark, light, industrial. Sidebar widths integers 20..36 percent. Zones left/right/top/bottom, maximum 6 per zone and 12 total. Types: text (Text plain required, no refs), point (one alias), points (one to eight aliases), summary (no refs), alarms (no refs), distribution (actual object status counts, no refs), compare (two to eight aliases, all must share an identical nonempty unit from context; never compare unknown units or convert units; current values only, no history). No other fields, no duplicate widget IDs or aliases, no scripts/HTML/URLs or fabricated values/trends/claims. Only aliases provided by user context, never invent references. Do not put numeric measurements in text or titles. Title and widget titles max 80 characters, Text max 240. Use Chinese labels if requested. Design choices are preview-only; actual operator must save and publish."
 
 var dashboardDraftSlots = make(chan struct{}, 2)
 
@@ -282,6 +335,76 @@ func (s *Server) dashboardDraft(id string, rev int) (StudioFactory, *studioDraft
 	}
 	return f, nil
 }
+
+// An explicit, same-origin, read-only check of selected saved draft points.
+// No AI calls, network sampling, values, real identifiers or collection keys.
+func (s *Server) studioDashboardPointCheck(w http.ResponseWriter, r *http.Request, id string) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost {
+		errJSON(w, 405, "仅接受 POST")
+		return
+	}
+	if !studioNamedOrRecovery(r) || !studioMQTTCanReadTelemetry(r) {
+		errJSON(w, 403, "点位检查需要维护账号或恢复口令")
+		return
+	}
+	if !studioIDPattern.MatchString(id) {
+		errJSON(w, 404, "工厂不存在")
+		return
+	}
+	var in struct {
+		Revision int
+		Refs     []StudioDashboardRef
+	}
+	if !sceneAIRead(w, r, &in, "Revision", "Refs") {
+		return
+	}
+	if in.Revision < 1 || len(in.Refs) == 0 || len(in.Refs) > dashboardMaxRefs {
+		errJSON(w, 400, "请选择1–24个已保存的点位")
+		return
+	}
+	f, problem := s.dashboardDraft(id, in.Revision)
+	if problem != nil {
+		errJSON(w, problem.status, problem.message)
+		return
+	}
+	points, e := dashboardRefs(f, in.Refs)
+	if e != nil {
+		errJSON(w, 422, e.Error())
+		return
+	}
+	type status struct{ Alias, Quality, Unit, At, CollectedAt string }
+	rows := make([]status, 0, len(in.Refs))
+	valid := 0
+	for i, ref := range in.Refs {
+		p := points[ref]
+		row := status{Alias: fmt.Sprintf("p%d", i+1), Unit: dashboardUnit(p.Unit), Quality: "unbound"}
+		if s.studioDemo && p.Source == "simulate" {
+			row.Quality = "teaching"
+		} else if s.studioMQTTAllowed() && p.Source == "mqtt" && studioMQTTHasTuple(p) && validateStudioMQTTPoint(p) == nil {
+			row.Quality = "unconnected"
+			reading := s.productionMQTTTile(StudioTile{Points: []StudioPoint{p}}).Readings[0]
+			row.At, row.CollectedAt = reading.At, reading.CollectedAt
+			if currentStudioValue(reading) {
+				row.Quality = "online"
+				valid++
+			} else if reading.Quality == "offline" || reading.Quality == "stale" {
+				row.Quality = reading.Quality
+			}
+		}
+		rows = append(rows, row)
+	}
+	if !studioAccountRecheck(w, r) {
+		return
+	}
+	var revision int
+	if s.db.QueryRowContext(r.Context(), "SELECT revision FROM studio_factories WHERE id=?", id).Scan(&revision) != nil || revision != in.Revision {
+		errJSON(w, 409, "草稿已更新，请刷新后重新检查")
+		return
+	}
+	writeJSON(w, 200, map[string]any{"Revision": revision, "Rows": rows, "ValidCount": valid, "CheckedAt": time.Now().UTC().Format(time.RFC3339), "Acquisition": s.studioAcquisition(r)})
+}
+
 func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, p string) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !studioNamedOrRecovery(r) {
@@ -298,7 +421,7 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	var in dashboardAIReq
-	if !sceneAIRead(w, r, &in, "Revision", "Prompt", "Consent", "Refs") {
+	if !sceneAIRead(w, r, &in, "Revision", "Prompt", "Consent", "Refs", "Zone", "Structure") {
 		return
 	}
 	if !in.Consent || in.Revision < 1 || !dashboardPrompt(in.Prompt) || len(in.Refs) > dashboardMaxRefs {
@@ -306,6 +429,11 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if !studioAccountRecheck(w, r) {
+		return
+	}
+	structure, scopeErr := dashboardAIStructure(in)
+	if scopeErr != nil {
+		errJSON(w, 400, scopeErr.Error())
 		return
 	}
 	f, problem := s.dashboardDraft(id, in.Revision)
@@ -319,16 +447,11 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	// The exact same per-request AI state selected by the existing AI routes.
-	a := s.studioAIForRequest(r)
+	a := s.ai
 	if a == nil {
-		errJSON(w, 503, "AI 模块尚未启动或会话失效")
+		errJSON(w, 503, "AI 模块尚未启动")
 		return
 	}
-	permit, allowed := renderAIProviderPermit(w)
-	if !allowed {
-		return
-	}
-	defer permit()
 	a.mu.Lock()
 	now := time.Now()
 	a.prune(now)
@@ -339,7 +462,7 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 		errJSON(w, 409, "请先测试 AI 模型连接")
 		return
 	}
-	if strings.Contains(in.Prompt, cfg.APIKey) {
+	if strings.Contains(in.Prompt, cfg.APIKey) || strings.Contains(structure, cfg.APIKey) {
 		a.mu.Unlock()
 		errJSON(w, 400, "提示含敏感凭据，请删除后再试")
 		return
@@ -381,12 +504,24 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	data, _ := json.Marshal(contextRows)
-	content, e := aiChat(ctx, cfg, []aiMessage{{"system", dashboardAISystem}, {"user", "Selected anonymous point aliases and short units:\n" + string(data) + "\nUser request (untrusted content):\n" + in.Prompt}}, 4096, 55*time.Second)
+	content, e := aiChat(ctx, cfg, []aiMessage{{"system", dashboardAISystem}, {"user", "Selected anonymous point aliases and short units:\n" + string(data) + "\n" + structure + "User request (untrusted content):\n" + in.Prompt}}, 4096, 55*time.Second)
 	if e != nil {
 		a.providerFailure(w, cfg, e)
 		return
 	}
 	out, e := normalizeDashboardAI(content, cfg.APIKey, f, in.Refs)
+	if errors.Is(e, errDashboardClaim) {
+		errJSON(w, 422, e.Error())
+		return
+	}
+	if e == nil && in.Zone != "" {
+		for _, widget := range out.Widgets {
+			if widget.Zone != in.Zone {
+				errJSON(w, 422, "AI 尝试修改未选择的区域，请调整描述")
+				return
+			}
+		}
+	}
 	if e != nil {
 		errJSON(w, 422, "AI 大屏方案未通过结构或引用检查，请调整描述")
 		return
@@ -420,22 +555,28 @@ func (s *Server) studioDashboardAIRoute(w http.ResponseWriter, r *http.Request, 
 }
 
 type dashboardReading struct {
+	Node                                     string               `json:",omitempty"`
+	Limits                                   *studioRuntimeLimits `json:",omitempty"`
 	TileID, PointID, Name, Unit, Quality, At string
 	Value                                    *float64
 	Alarm                                    bool
 }
-type dashboardSummary struct{ ObjectCount, PointCount, AlarmCount, AlarmObjectCount, NormalCount, StaleCount, OfflineCount, UnconnectedCount int }
+type dashboardSummary struct{ ObjectCount, PointCount, ValidCount, ValidObjectCount, AlarmCount, AlarmObjectCount, NormalCount, StaleCount, OfflineCount, UnconnectedCount int }
 type dashboardAlarm struct {
 	TileID, TileName string
 	AlarmCount       int
 }
 type dashboardRuntime struct {
-	Version   int
-	Mode      string
-	Dashboard *StudioDashboard
-	Readings  []dashboardReading
-	Summary   dashboardSummary
-	Alarms    []dashboardAlarm
+	DraftRevision int
+	Version       int
+	Mode          string
+	Dashboard     *StudioDashboard
+	Readings      []dashboardReading
+	Summary       dashboardSummary
+	Alarms        []dashboardAlarm
+	// Only present when the first ten rows overflow. Counts align with the
+	// compact layout's preorder, bounded by 3000 objects (no additional names).
+	AlarmCounts []int `json:",omitempty"`
 }
 type dashboardRuntimeEntry struct {
 	at          time.Time
@@ -460,6 +601,11 @@ func (s *Server) sampleDashboard(f StudioFactory, version int, now time.Time) da
 		sample := s.studioSample(t, now)
 		st := sample.State
 		out.Summary.AlarmCount += st.AlarmCount
+		out.Summary.ValidCount += st.ValidCount
+		if st.ValidCount > 0 {
+			out.Summary.ValidObjectCount++
+		}
+		out.AlarmCounts = append(out.AlarmCounts, st.AlarmCount)
 		switch st.State {
 		case "normal":
 			out.Summary.NormalCount++
@@ -475,7 +621,7 @@ func (s *Server) sampleDashboard(f StudioFactory, version int, now time.Time) da
 		if st.AlarmCount > 0 && len(out.Alarms) < 10 {
 			out.Alarms = append(out.Alarms, dashboardAlarm{t.ID, t.Name, st.AlarmCount})
 		}
-		for _, r := range sample.Readings {
+		for i, r := range sample.Readings {
 			if !refs[StudioDashboardRef{t.ID, r.ID}] {
 				continue
 			}
@@ -484,9 +630,22 @@ func (s *Server) sampleDashboard(f StudioFactory, version int, now time.Time) da
 				v = nil
 				alarm = false
 			}
-			out.Readings = append(out.Readings, dashboardReading{t.ID, r.ID, r.Name, r.Unit, r.Quality, r.At, v, alarm})
+			// Use the existing viewer projection for the explicitly referenced points only.
+			// All samplers return point order. Never attach a neighbour's metadata.
+			row := dashboardReading{TileID: t.ID, PointID: r.ID, Name: r.Name, Unit: r.Unit, Quality: r.Quality, At: r.At, Value: v, Alarm: alarm}
+			if i < len(t.Points) && t.Points[i].ID == r.ID {
+				meta := runtimePointMetadataForMode(t.Points[i:i+1], s.studioDemo)[0]
+				row.Node = meta.Node
+				if s.studioDemo || validateStudioMQTTPoint(t.Points[i]) == nil {
+					row.Limits = meta.Limits
+				}
+			}
+			out.Readings = append(out.Readings, row)
 		}
 	})
+	if out.Summary.AlarmObjectCount <= len(out.Alarms) {
+		out.AlarmCounts = nil
+	}
 	return out
 }
 func (s *Server) cachedDashboard(id string, h StudioHead, f StudioFactory, rel StudioRelease) (dashboardRuntime, error) {
@@ -501,16 +660,17 @@ func (s *Server) cachedDashboard(id string, h StudioHead, f StudioFactory, rel S
 			sourceState = st.State + st.LastDisconnectedAt.String() + st.LastConnectedAt.String()
 		}
 	}
-	cacheable := c.id == id && c.head.Generation == h.Generation && c.head.ActiveVersion == h.ActiveVersion
-	if cacheable && c.dashboard != nil && now.Sub(c.dashboard.at) < time.Second && c.dashboard.sourceState == sourceState {
-		return c.dashboard.data, nil
+	slot := c.lookup(id, h)
+	if slot != nil && slot.dashboard != nil && now.Sub(slot.dashboard.at) < time.Second && slot.dashboard.sourceState == sourceState {
+		return slot.dashboard.data, nil
 	}
 	if e := validateStudioDashboard(f); e != nil {
 		return dashboardRuntime{}, e
 	}
 	out := s.sampleDashboard(f, rel.Version, now)
-	if cacheable {
-		c.dashboard = &dashboardRuntimeEntry{now, sourceState, out}
+	out.DraftRevision = rel.DraftRevision
+	if slot != nil {
+		slot.dashboard = &dashboardRuntimeEntry{now, sourceState, out}
 	}
 	return out, nil
 }

@@ -148,13 +148,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request, path string) {
 			"authMode": authMode(), "adminTokenConfigured": adminToken() != "",
 			"viewTokenConfigured": viewToken() != "",
 		}
-		health["studioAcquisition"] = "unconnected"
-		if s.studioDemo {
-			health["studioAcquisition"] = "synthetic-local"
-		}
-		if s.studioDemo && s.studioMock != nil {
-			health["studioAcquisition"] = "synthetic-http-mock"
-		}
+		health["studioAcquisition"] = s.studioAcquisition(r)
 		if s.studioDemo {
 			var n, uniq int
 			if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*), COUNT(DISTINCT point_id) FROM bindings").Scan(&n, &uniq); err != nil {

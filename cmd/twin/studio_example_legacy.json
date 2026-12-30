@@ -433,7 +433,8 @@
           "To": "raw-HOM01",
           "Kind": "pipe"
         }
-      ]
+      ],
+      "LocalBounds": true
     },
     {
       "ID": "fermentation",
@@ -2049,7 +2050,8 @@
           "To": "fermentation-CIP01",
           "Kind": "utility"
         }
-      ]
+      ],
+      "LocalBounds": true
     },
     {
       "ID": "filling",
@@ -4465,7 +4467,8 @@
           "To": "filling-PAL01",
           "Kind": "conveyor"
         }
-      ]
+      ],
+      "LocalBounds": true
     },
     {
       "ID": "coldstore",
@@ -5080,7 +5083,8 @@
           "To": "coldstore-CLD01",
           "Kind": "agv"
         }
-      ]
+      ],
+      "LocalBounds": true
     },
     {
       "ID": "utility",
@@ -5840,7 +5844,8 @@
           "To": "utility-CIP01",
           "Kind": "utility"
         }
-      ]
+      ],
+      "LocalBounds": true
     }
   ],
   "Connections": [

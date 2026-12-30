@@ -8,8 +8,15 @@ import (
 	"time"
 )
 
+// Two slots cover the common operator pattern of alternating an active line
+// with a second published plant. Each slot owns its short-lived samples.
+// Read the SQLite head on every request, including hits and rollbacks.
 type studioRuntimeCache struct {
-	mu        sync.Mutex
+	mu sync.Mutex
+	studioRuntimeSlot
+	previous studioRuntimeSlot
+}
+type studioRuntimeSlot struct {
 	id        string
 	f         StudioFactory
 	rel       StudioRelease
@@ -24,6 +31,21 @@ type runtimeSummaryEntry struct {
 	sourceState string
 }
 
+func (slot *studioRuntimeSlot) matches(id string, h StudioHead) bool {
+	return slot.id == id && slot.head.Generation == h.Generation && slot.head.ActiveVersion == h.ActiveVersion
+}
+
+// Caller holds c.mu. Do not move another project's samples into this slot.
+func (c *studioRuntimeCache) lookup(id string, h StudioHead) *studioRuntimeSlot {
+	if c.studioRuntimeSlot.matches(id, h) {
+		return &c.studioRuntimeSlot
+	}
+	if c.previous.matches(id, h) {
+		return &c.previous
+	}
+	return nil
+}
+
 func (s *Server) activeRuntimeSnapshot(id string) (StudioFactory, StudioRelease, StudioHead, error) {
 	h, e := studioReadHead(s.db, id)
 	if e != nil {
@@ -35,16 +57,20 @@ func (s *Server) activeRuntimeSnapshot(id string) (StudioFactory, StudioRelease,
 	c := &s.runtimeCache
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.id == id && c.head.Generation == h.Generation && c.head.ActiveVersion == h.ActiveVersion {
+	if slot := c.lookup(id, h); slot != nil {
+		if slot == &c.previous {
+			c.studioRuntimeSlot, c.previous = c.previous, c.studioRuntimeSlot
+		}
 		return c.f, c.rel, c.head, nil
 	}
 	f, rel, actual, e := studioGetActive(s.db, id)
 	if e != nil {
 		return f, rel, actual, e
 	}
-	c.id, c.f, c.rel, c.head = id, f, rel, actual
-	c.summaries = map[string]runtimeSummaryEntry{}
-	c.dashboard = nil
+	if c.id != id {
+		c.previous = c.studioRuntimeSlot
+	}
+	c.studioRuntimeSlot = studioRuntimeSlot{id: id, f: f, rel: rel, head: actual, summaries: map[string]runtimeSummaryEntry{}}
 	return f, rel, actual, nil
 }
 func (s *Server) cachedRuntimeSummary(id string, h StudioHead, f StudioFactory, workshop string) ([]StudioState, bool) {
@@ -54,7 +80,7 @@ func (s *Server) cachedRuntimeSummary(id string, h StudioHead, f StudioFactory, 
 	c := &s.runtimeCache
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cacheable := c.id == id && c.head.Generation == h.Generation && c.head.ActiveVersion == h.ActiveVersion
+	slot := c.lookup(id, h)
 	now := time.Now().UTC()
 	sourceState := "stopped"
 	if s.studioMQTTAllowed() {
@@ -63,17 +89,17 @@ func (s *Server) cachedRuntimeSummary(id string, h StudioHead, f StudioFactory, 
 			sourceState = status.State + status.LastDisconnectedAt.String() + status.LastConnectedAt.String()
 		}
 	}
-	if cacheable {
-		if v, ok := c.summaries[workshop]; ok && now.Sub(v.at) < time.Second && v.sourceState == sourceState {
+	if slot != nil {
+		if v, ok := slot.summaries[workshop]; ok && now.Sub(v.at) < time.Second && v.sourceState == sourceState {
 			return v.states, v.ok
 		}
 	}
 	v, ok := s.studioSummary(f, workshop, now)
-	if cacheable && ok {
-		if len(c.summaries) >= 8 {
-			c.summaries = map[string]runtimeSummaryEntry{}
+	if slot != nil && ok {
+		if len(slot.summaries) >= 8 {
+			slot.summaries = map[string]runtimeSummaryEntry{}
 		}
-		c.summaries[workshop] = runtimeSummaryEntry{now, v, ok, sourceState}
+		slot.summaries[workshop] = runtimeSummaryEntry{now, v, ok, sourceState}
 	}
 	return v, ok
 }
@@ -91,15 +117,24 @@ func cloneRuntimePointSlices(f StudioFactory) StudioFactory {
 	return f
 }
 
+type studioRuntimeLimits struct{ Low, High float64 }
 type studioRuntimePoint struct {
+	Limits               *studioRuntimeLimits `json:",omitempty"`
 	ID, Name, Unit, Node string
 	Display              *bool `json:",omitempty"`
 }
 
 func runtimePointMetadata(points []StudioPoint) []studioRuntimePoint {
+	return runtimePointMetadataForMode(points, false)
+}
+func runtimePointMetadataForMode(points []StudioPoint, demo bool) []studioRuntimePoint {
 	out := make([]studioRuntimePoint, 0, len(points))
 	for _, p := range points {
-		out = append(out, studioRuntimePoint{p.ID, p.Name, p.Unit, p.Node, p.Display})
+		row := studioRuntimePoint{ID: p.ID, Name: p.Name, Unit: p.Unit, Node: p.Node, Display: p.Display}
+		if p.AlarmEnabled && (demo && p.Source == "simulate" || !demo && p.Source == "mqtt" && studioMQTTHasTuple(p)) {
+			row.Limits = &studioRuntimeLimits{Low: p.AlarmLow, High: p.AlarmHigh}
+		}
+		out = append(out, row)
 	}
 	return out
 }

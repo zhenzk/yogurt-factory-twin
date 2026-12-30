@@ -15,62 +15,15 @@ type StudioReading struct {
 	Alarm                               bool
 }
 type StudioTagValue struct {
-	Label, Unit string
-	Value       *float64
-	Count       int
+	Label, Unit     string
+	Value           *float64
+	Count, Expected int
+	Quality         string
 }
 type StudioState struct {
-	TileID, State, Mode, At string
-	PointCount, AlarmCount  int
-	Tag                     *StudioTagValue `json:",omitempty"`
-}
-
-// computeStudioTag aggregates the tile's DataTag points from readings of the
-// tile itself and its devices. No values -> Value nil (never invented).
-func computeStudioTag(t StudioTile, readings []StudioReading) *StudioTagValue {
-	if t.DataTag == nil || len(t.DataTag.PointIDs) == 0 {
-		return nil
-	}
-	want := map[string]bool{}
-	for _, id := range t.DataTag.PointIDs {
-		want[id] = true
-	}
-	vals := []float64{}
-	for _, r := range readings {
-		if want[r.ID] && r.Value != nil {
-			vals = append(vals, *r.Value)
-		}
-	}
-	out := &StudioTagValue{Label: t.DataTag.Label, Unit: t.DataTag.Unit, Count: len(vals)}
-	if len(vals) == 0 {
-		return out
-	}
-	v := vals[0]
-	switch t.DataTag.Formula {
-	case "sum":
-		v = 0
-		for _, x := range vals {
-			v += x
-		}
-	case "max":
-		for _, x := range vals {
-			v = math.Max(v, x)
-		}
-	case "min":
-		for _, x := range vals {
-			v = math.Min(v, x)
-		}
-	case "first":
-	default: // avg
-		v = 0
-		for _, x := range vals {
-			v += x
-		}
-		v /= float64(len(vals))
-	}
-	v = math.Round(v*100) / 100
-	out.Value = &v
-	return out
+	TileID, State, Mode, At            string
+	PointCount, AlarmCount, ValidCount int
+	Tag                                *StudioTagValue `json:",omitempty"`
 }
 
 type StudioSample struct {
@@ -159,9 +112,12 @@ func simulateStudioTile(tile StudioTile, now time.Time) StudioSample {
 		}
 		r.Value = &v
 		r.At = sampleTime.Format(time.RFC3339)
-		r.Alarm = mode == "alarm" || (p.AlarmEnabled && p.LegacyBehavior != "alarm" && (v <= p.AlarmLow || v >= p.AlarmHigh))
+		r.Alarm = mode == "alarm" || (p.AlarmEnabled && p.LegacyBehavior != "alarm" && (v < p.AlarmLow || v > p.AlarmHigh))
 		if mode == "stale" {
 			r.Alarm = false
+		}
+		if currentStudioValue(r) {
+			result.State.ValidCount++
 		}
 		if r.Alarm {
 			result.State.AlarmCount++
@@ -196,37 +152,51 @@ func statePriority(s string) int {
 func simulateStudioSummary(f StudioFactory, workshop string, now time.Time) ([]StudioState, bool) {
 	return studioSummaryWithSampler(f, workshop, func(t StudioTile) StudioSample { return simulateStudioTile(t, now) })
 }
+
+// Use the same scope and aggregation for production and both simulation modes.
 func studioSummaryWithSampler(f StudioFactory, workshop string, sample func(StudioTile) StudioSample) ([]StudioState, bool) {
 	states := []StudioState{}
-	if workshop != "" {
-		for _, w := range f.Workshops {
-			if w.ID != workshop || w.Kind == "equipment" {
-				continue
-			}
+	for _, w := range f.Workshops {
+		if workshop != "" && (w.ID != workshop || w.Kind == "equipment") {
+			continue
+		}
+		if workshop != "" {
+			// Keep the original device order for older clients. The area row only
+			// contains its own points, never the roll-up of the children.
 			for _, d := range w.Devices {
 				states = append(states, sample(d).State)
 			}
+			if len(w.Points) > 0 {
+				states = append(states, sample(w).State)
+			}
 			return states, true
 		}
-		return nil, false
-	}
-	for _, w := range f.Workshops {
 		own := sample(w)
 		state := own.State
-		readings := append([]StudioReading{}, own.Readings...)
+		plan := runtimeStudioTag(w)
+		plan.collect(own)
+		latest, _ := time.Parse(time.RFC3339Nano, state.At)
 		for _, d := range w.Devices {
 			ds := sample(d)
+			plan.collect(ds)
 			v := ds.State
-			readings = append(readings, ds.Readings...)
 			state.PointCount += v.PointCount
 			state.AlarmCount += v.AlarmCount
+			state.ValidCount += v.ValidCount
 			if statePriority(v.State) > statePriority(state.State) {
 				state.State = v.State
 				state.Mode = v.Mode
 			}
+			if tm, e := time.Parse(time.RFC3339Nano, v.At); e == nil && tm.After(latest) {
+				latest = tm
+				state.At = v.At
+			}
 		}
-		state.Tag = computeStudioTag(w, readings)
+		state.Tag = plan.finish()
 		states = append(states, state)
+	}
+	if workshop != "" {
+		return nil, false
 	}
 	return states, true
 }

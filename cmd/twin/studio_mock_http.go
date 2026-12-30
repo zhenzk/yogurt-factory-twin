@@ -138,10 +138,13 @@ func mockStudioTile(t StudioTile, sample StudioMockReading) StudioSample {
 				r.Value = &v
 				r.At = sample.At
 				r.Quality = "模拟HTTP"
-				r.Alarm = sample.Alarm || (p.AlarmEnabled && (v <= p.AlarmLow || v >= p.AlarmHigh))
+				r.Alarm = sample.Alarm || (p.AlarmEnabled && (v < p.AlarmLow || v > p.AlarmHigh))
 				if sample.Quality == "stale" {
 					r.Quality = "模拟HTTP陈旧"
 					r.Alarm = false
+				}
+				if currentStudioValue(r) {
+					state.ValidCount++
 				}
 				if r.Alarm {
 					state.AlarmCount++

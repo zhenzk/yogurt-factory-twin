@@ -198,7 +198,7 @@ func TestStudioDashboardBounded50kAndCache(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if len(out.Readings) != 24 || len(out.Alarms) != 10 || out.Summary.PointCount != 50000 || out.Summary.ObjectCount != 51 || out.Summary.AlarmCount != 11000 || out.Summary.AlarmObjectCount != 11 {
+	if len(out.AlarmCounts) != 51 || len(out.Readings) != 24 || len(out.Alarms) != 10 || out.Summary.PointCount != 50000 || out.Summary.ObjectCount != 51 || out.Summary.AlarmCount != 11000 || out.Summary.AlarmObjectCount != 11 {
 		t.Fatal("incorrect bounds or hidden alarm aggregation", out.Summary, len(out.Readings), len(out.Alarms))
 	}
 	stamp := s.runtimeCache.dashboard.at
@@ -262,5 +262,154 @@ func TestStudioDashboardCharts(t *testing.T) {
 	d.Widgets[1].Refs = refs[:1]
 	if validateStudioDashboard(f) == nil {
 		t.Fatal("distribution with ref accepted")
+	}
+}
+
+func TestStudioDashboardAIStaticTextGuard(t *testing.T) {
+	f := dashboardTestFactory()
+	normalize := func(title, text string) (StudioDashboard, error) {
+		wire := dashboardAIWire{Title: title, Theme: "industrial", LeftWidth: 24, RightWidth: 24, Widgets: []dashboardAIWidget{{ID: "note", Title: "班次说明", Zone: "right", Type: "text", Text: text}}}
+		raw, _ := json.Marshal(wire)
+		return normalizeDashboardAI(string(raw), "", f, nil)
+	}
+	for _, bad := range []string{"本班已产出 837 吨，合格率 99.97%", "今日产量 12345", "能耗１２３", "OEE 99.9", "瞬时压力 4.25 bar", "99％"} {
+		if _, e := normalize("看板", bad); e == nil {
+			t.Errorf("unsafe text: %s", bad)
+		}
+		if _, e := normalize(bad, "说明"); e == nil {
+			t.Error("unsafe title")
+		}
+	}
+	d, e := normalize("三楼 3F", "请检查 CIP-01 与泵 P-204 的设备铭牌")
+	if e != nil || !d.Widgets[0].AIText {
+		t.Fatal("model number blocked or AI marker lost", e)
+	}
+	d.Widgets[0].AIText = false
+	d.Widgets[0].Text = "设计容量 2 吨，待人工复核"
+	f.Dashboard = &d
+	if e := validateStudioDashboard(f); e != nil {
+		t.Fatal(e)
+	}
+}
+func TestStudioDashboardAIContextWhitelist(t *testing.T) {
+	in := dashboardAIReq{Zone: "right", Structure: []dashboardAISlot{{"left", "point"}, {"right", "alarms"}}}
+	if text, e := dashboardAIStructure(in); e != nil || !strings.Contains(text, "ONLY for the right") {
+		t.Fatal(text, e)
+	}
+	in.Structure[0].Type = "private-device"
+	if _, e := dashboardAIStructure(in); e == nil {
+		t.Fatal("free text in context")
+	}
+	in.Structure = nil
+	in.Zone = "elsewhere"
+	if _, e := dashboardAIStructure(in); e == nil {
+		t.Fatal("unknown zone")
+	}
+}
+
+func TestRuntimeSnapshotAlternatingFactories(t *testing.T) {
+	s := onboardingFixture(t)
+	const admin = "onboard-admin"
+	const viewer = "onboard-view"
+	create := func(title string) StudioFactory {
+		f := dashboardTestFactory()
+		d := dashboardTestLayout()
+		d.Title = title
+		f.Dashboard = &d
+		f.Name = title
+		var saved StudioFactory
+		onboardCall(t, s, "POST", "/api/studio/factories", admin, f, 201, &saved)
+		onboardCall(t, s, "POST", "/api/studio/releases/"+saved.ID, admin, StudioReleaseRequest{Action: "publish", ExpectedRevision: saved.Revision}, 200, nil)
+		return saved
+	}
+	a, b := create("A"), create("B")
+	read := func(f StudioFactory) *StudioDashboard {
+		snapshot, _, _, e := s.activeRuntimeSnapshot(f.ID)
+		if e != nil || snapshot.ID != f.ID || snapshot.Dashboard == nil || snapshot.Dashboard.Title != f.Name {
+			t.Fatal("wrong runtime", f.Name, e)
+		}
+		var d dashboardRuntime
+		onboardCall(t, s, "GET", "/api/studio/runtime/"+f.ID+"/dashboard?version=1", viewer, nil, 200, &d)
+		if d.Dashboard == nil || d.Dashboard.Title != f.Name {
+			t.Fatal("cross-factory dashboard")
+		}
+		return snapshot.Dashboard
+	}
+	a1, b1 := read(a), read(b)
+	if a1 != read(a) || b1 != read(b) {
+		t.Error("alternating readers re-decoded active snapshots")
+	}
+	// Third distinct project must evict the least recently used entry.
+	c := create("C")
+	read(c)
+	if b1 != read(b) || a1 == read(a) {
+		t.Error("expected two bounded active slots")
+	}
+	a.Name = "A2"
+	a.Dashboard.Title = a.Name
+	var next StudioFactory
+	onboardCall(t, s, "PUT", "/api/studio/factories/"+a.ID, admin, a, 200, &next)
+	release := "/api/studio/releases/" + a.ID
+	onboardCall(t, s, "POST", release, admin, StudioReleaseRequest{Action: "publish", ExpectedRevision: next.Revision, ExpectedGeneration: 1}, 200, nil)
+	read(b)
+	onboardCall(t, s, "GET", "/api/studio/runtime/"+a.ID+"/dashboard?version=1", viewer, nil, 409, nil)
+	var latest dashboardRuntime
+	onboardCall(t, s, "GET", "/api/studio/runtime/"+a.ID+"/dashboard?version=2", viewer, nil, 200, &latest)
+	if latest.Dashboard.Title != "A2" {
+		t.Fatal("old generation")
+	}
+	onboardCall(t, s, "POST", release, admin, StudioReleaseRequest{Action: "rollback", Version: 1, ExpectedRevision: next.Revision, ExpectedGeneration: 2}, 200, nil)
+	back, _, h, e := s.activeRuntimeSnapshot(a.ID)
+	if e != nil || back.Name != "A" || h.Generation != 3 || back.Dashboard == a1 {
+		t.Fatal("rollback reused stale head")
+	}
+	onboardCall(t, s, "POST", release, admin, StudioReleaseRequest{Action: "stop", ExpectedRevision: next.Revision, ExpectedGeneration: 3}, 200, nil)
+	onboardCall(t, s, "GET", "/api/studio/runtime/"+a.ID+"/dashboard?version=1", viewer, nil, 404, nil)
+	read(b)
+}
+
+func TestDashboardPointCheckIsReadOnlyAndPrivate(t *testing.T) {
+	s := onboardingFixture(t)
+	const admin = "onboard-admin"
+	var f StudioFactory
+	onboardCall(t, s, "POST", "/api/studio/factories", admin, dashboardTestFactory(), 201, &f)
+	url := "/api/studio/dashboard-check/" + f.ID
+	draft := "/api/studio/factories/" + f.ID
+	before := onboardCall(t, s, "GET", draft, admin, nil, 200, nil).Body.String()
+	a := StudioDashboardRef{"private-tile-id", "private-point-id"}
+	b := StudioDashboardRef{"private-tile-id", "point2"}
+	in := map[string]any{"Revision": f.Revision, "Refs": []StudioDashboardRef{a, b}}
+	onboardCall(t, s, "POST", url, "onboard-view", in, 403, nil)
+	onboardCall(t, s, "POST", url, "", in, 403, nil)
+	var out struct {
+		Revision, ValidCount int
+		Rows                 []struct{ Alias, Quality, Unit string }
+	}
+	w := onboardCall(t, s, "POST", url, admin, in, 200, &out)
+	if w.Header().Get("Cache-Control") != "no-store" || out.Revision != f.Revision || out.ValidCount != 0 || len(out.Rows) != 2 || out.Rows[0].Alias != "p1" || out.Rows[0].Unit != "bar" || out.Rows[1].Unit != "" || out.Rows[1].Quality != "unbound" {
+		t.Fatal("wrong draft status", w.Body.String())
+	}
+	for _, k := range []string{"private", "Value", "point2", "SourceID", "ClientID", "Topic", "Address", "AlarmHigh", "Key", "Group", "Name"} {
+		if strings.Contains(w.Body.String(), k) {
+			t.Fatalf("not a quality-only response: %s", k)
+		}
+	}
+	in["Prompt"] = "unnecessary"
+	onboardCall(t, s, "POST", url, admin, in, 400, nil)
+	delete(in, "Prompt")
+	in["Revision"] = f.Revision + 1
+	onboardCall(t, s, "POST", url, admin, in, 409, nil)
+	in["Revision"] = f.Revision
+	in["Refs"] = []StudioDashboardRef{a, a}
+	onboardCall(t, s, "POST", url, admin, in, 422, nil)
+	in["Refs"] = []StudioDashboardRef{{a.TileID, "missing"}}
+	onboardCall(t, s, "POST", url, admin, in, 422, nil)
+	in["Refs"] = make([]StudioDashboardRef, 25)
+	onboardCall(t, s, "POST", url, admin, in, 400, nil)
+	in["Refs"] = []StudioDashboardRef{}
+	onboardCall(t, s, "POST", url, admin, in, 400, nil)
+	after := onboardCall(t, s, "GET", draft, admin, nil, 200, nil).Body.String()
+	if before != after {
+		t.Fatal("local check changed draft")
 	}
 }

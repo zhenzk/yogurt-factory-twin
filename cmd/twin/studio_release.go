@@ -220,6 +220,10 @@ func (s *Server) studioReleaseRoute(w http.ResponseWriter, r *http.Request, p st
 			errJSON(w, 500, "草稿数据损坏")
 			return
 		}
+		if e = validateReleaseDataTags(f); e != nil {
+			errJSON(w, 422, e.Error())
+			return
+		}
 		stripMap := f.BaseMap != nil && !f.BaseMap.ShowOnScreen
 		stripGeo := f.GeoReference != nil && !f.GeoReference.ShowOnScreen
 		// Hidden is the editor visibility switch, independent of runtime approval.
@@ -516,7 +520,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 			errJSON(w, 404, "发布车间不存在")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"Version": rel.Version, "States": states, "Mode": s.studioModeName()})
+		writeJSON(w, 200, map[string]any{"Version": rel.Version, "States": states, "Mode": s.studioModeName(), "Acquisition": s.studioAcquisition(r)})
 		return
 	}
 	if len(parts) == 2 && parts[1] == "points" {
@@ -549,7 +553,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 		}
 		now := time.Now().UTC()
 		sample := s.studioSample(*tile, now)
-		writeJSON(w, 200, map[string]any{"Version": rel.Version, "TileID": tile.ID, "Readings": sample.Readings, "Points": runtimePointMetadata(tile.Points), "State": sample.State, "At": sample.State.At, "Mode": s.studioModeName()})
+		writeJSON(w, 200, map[string]any{"Version": rel.Version, "TileID": tile.ID, "Readings": sample.Readings, "Points": runtimePointMetadataForMode(tile.Points, s.studioDemo), "State": sample.State, "At": sample.State.At, "Mode": s.studioModeName()})
 		return
 	}
 	errJSON(w, 404, "运行资源不存在")

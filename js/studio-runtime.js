@@ -15,11 +15,49 @@ function simulation(tile,now=Date.now()){
  let mode=tile.SimMode||'normal';const seed=tile.SimSeed||0;if(mode==='cycle'){const period=Math.max(8,tile.SimCycleSec||40),phase=((Math.floor(now/1000)+seed)%period+period)%period;mode=['normal','alarm','stale','offline'][Math.floor(phase*4/period)]}
  let alarmCount=0,sims=0,unconnected=0;const Readings=(tile.Points||[]).map(p=>{const d={ID:p.ID,Name:p.Name,Unit:p.Unit,Source:p.Source,Quality:'未连接',Value:null,At:null,Alarm:false};if(p.Source!=='simulate'){unconnected++;return d}sims++;
  if(mode==='offline'){d.Quality='模拟离线';return d}const stamp=mode==='stale'?Math.floor(now/3600000)*3600000-3600000:now,period=Math.max(2,p.PeriodSec),phase=((stamp/1000)%period)/period*Math.PI*2;let hash=seed>>>0;for(const c of p.ID)hash=(Math.imul(hash,31)+c.codePointAt(0))>>>0;const amplitude=Math.min(p.Max-p.Base,p.Base-p.Min)*.8;
- d.Value=mode==='alarm'?p.Max:Math.max(p.Min,Math.min(p.Max,Math.round((p.Base+amplitude*Math.sin(phase+(hash%360)*Math.PI/180))*100)/100));d.Quality=mode==='stale'?'模拟陈旧':'草稿模拟';d.At=new Date(stamp).toISOString();d.Alarm=mode!=='stale'&&(mode==='alarm'||p.AlarmEnabled&&(d.Value<=p.AlarmLow||d.Value>=p.AlarmHigh));if(d.Alarm)alarmCount++;return d});
- const State={TileID:tile.ID,State:sims?(mode==='normal'&&alarmCount?'alarm':mode):unconnected?'unconnected':'unconfigured',Mode:mode,At:new Date(now).toISOString(),PointCount:Readings.length,AlarmCount:alarmCount};return{State,Readings}
+ d.Value=mode==='alarm'?p.Max:Math.max(p.Min,Math.min(p.Max,Math.round((p.Base+amplitude*Math.sin(phase+(hash%360)*Math.PI/180))*100)/100));d.Quality=mode==='stale'?'模拟陈旧':'草稿模拟';d.At=new Date(stamp).toISOString();d.Alarm=mode!=='stale'&&(mode==='alarm'||p.AlarmEnabled&&(d.Value<p.AlarmLow||d.Value>p.AlarmHigh));if(d.Alarm)alarmCount++;return d});
+ const State={TileID:tile.ID,State:sims?(mode==='normal'&&alarmCount?'alarm':mode):unconnected?'unconnected':'unconfigured',Mode:mode,At:new Date(now).toISOString(),PointCount:Readings.length,ValidCount:Readings.filter(r=>r.Quality==='草稿模拟'&&Number.isFinite(r.Value)).length,AlarmCount:alarmCount};return{State,Readings}
 }
-function computeTag(t,readings){if(!t.DataTag||!t.DataTag.PointIDs?.length)return null;const want=new Set(t.DataTag.PointIDs),vals=readings.filter(r=>want.has(r.ID)&&r.Value!=null).map(r=>r.Value);const out={Label:t.DataTag.Label||'',Unit:t.DataTag.Unit||'',Value:null,Count:vals.length};if(!vals.length)return out;let v=vals[0];const f=t.DataTag.Formula||'avg';if(f==='sum')v=vals.reduce((a,b)=>a+b,0);else if(f==='max')v=Math.max(...vals);else if(f==='min')v=Math.min(...vals);else if(f!=='first')v=vals.reduce((a,b)=>a+b,0)/vals.length;out.Value=Math.round(v*100)/100;return out}
-function summary(tiles,includeChildren){return tiles.map(t=>{const own=simulation(t),state=own.State;let readings=[...own.Readings];if(includeChildren)for(const d of t.Devices||[]){const x=simulation(d);readings.push(...x.Readings);state.PointCount+=x.State.PointCount;state.AlarmCount+=x.State.AlarmCount;if(priority[x.State.State]>priority[state.State]){state.State=x.State.State;state.Mode=x.State.Mode}}state.Tag=computeTag(t,readings);return state})}
-function pending(tile){const points=tile.Points||[];return {State:{TileID:tile.ID,State:points.length?'unconnected':'unconfigured',Mode:'production',At:'',PointCount:points.length,AlarmCount:0},Readings:points.map(p=>({ID:p.ID,Name:p.Name,Unit:p.Unit,Source:p.Source==='simulate'?'unconnected':p.Source,Quality:'未接入',Value:null,At:'',Alarm:false}))}}
-function pendingSummary(tiles,includeChildren){return tiles.map(t=>{const s=pending(t).State;if(includeChildren)for(const d of t.Devices||[])s.PointCount+=(d.Points||[]).length;if(s.PointCount)s.State='unconnected';s.Tag=computeTag(t,[]);return s})}
+function computeTag(t, samples){
+ const tag=t.DataTag;if(!tag)return null;
+ const owners=[t,...(t.Devices||[])],legacy=tag.PointIDs||[],refs=tag.Refs||[],n=legacy.length+refs.length;
+ const out={Label:tag.Label||'',Unit:'',Value:null,Count:0,Expected:n,Quality:'invalid'};
+ if(!n||n>16||legacy.length&&refs.length||!['','avg','sum','min','max','first'].includes(tag.Formula||''))return out;
+ const seen=new Set(),vals=[];
+ for(let i=0;i<n;i++){
+  const id=refs.length?refs[i].PointID:legacy[i],matches=[];
+  for(const owner of owners){
+   if(refs.length&&owner.ID!==refs[i].TileID)continue;
+   const slot=(owner.Points||[]).findIndex(p=>p.ID===id);
+   if(slot>=0)matches.push([owner,slot]);
+  }
+  if(matches.length!==1)return out;
+  const [owner,slot]=matches[0],unit=(owner.Points[slot].Unit||'').trim(),key=owner.ID+':'+id;
+  if(seen.has(key)||n>1&&!unit||i&&out.Unit!==unit||(tag.Unit||'').trim()&&(tag.Unit||'').trim()!==unit)return out;
+  seen.add(key);out.Unit=unit;
+  const r=samples.get(owner.ID)?.[slot];
+  if(r?.ID===id&&Number.isFinite(r.Value)&&r.Quality==='草稿模拟')vals.push(r.Value);
+ }
+ out.Count=vals.length;
+ if(out.Count!==n){out.Quality='incomplete';return out}
+ const f=tag.Formula||'avg',sum=vals.reduce((a,b)=>a+b,0);
+ const v=f==='first'?vals[0]:f==='sum'?sum:f==='max'?Math.max(...vals):f==='min'?Math.min(...vals):sum/n;
+ const rounded=Math.sign(v)*Math.round(Math.abs(v)*100)/100;
+ if(Number.isFinite(rounded)){out.Quality='valid';out.Value=rounded}
+ return out
+}
+function summary(tiles,includeChildren){
+ const now=Date.now();
+ return tiles.map(t=>{
+  const own=simulation(t,now),state=own.State,samples=new Map([[t.ID,own.Readings]]);
+  if(includeChildren)for(const d of t.Devices||[]){
+   const x=simulation(d,now);samples.set(d.ID,x.Readings);
+   state.PointCount+=x.State.PointCount;state.AlarmCount+=x.State.AlarmCount;state.ValidCount+=x.State.ValidCount;
+   if(priority[x.State.State]>priority[state.State]){state.State=x.State.State;state.Mode=x.State.Mode}
+  }
+  state.Tag=computeTag(t,samples);return state
+ })
+}
+function pending(tile){const points=tile.Points||[];return {State:{TileID:tile.ID,State:points.length?'unconnected':'unconfigured',Mode:'production',At:'',PointCount:points.length,ValidCount:0,AlarmCount:0},Readings:points.map(p=>({ID:p.ID,Name:p.Name,Unit:p.Unit,Source:p.Source==='simulate'?'unconnected':p.Source,Quality:'未接入',Value:null,At:'',Alarm:false}))}}
+function pendingSummary(tiles,includeChildren){return tiles.map(t=>{const s=pending(t).State;if(includeChildren)for(const d of t.Devices||[])s.PointCount+=(d.Points||[]).length;if(s.PointCount)s.State='unconnected';s.Tag=computeTag(t,new Map());return s})}
 window.StudioRuntime={client,pending,pendingSummary,preview:(points,now,profile)=>simulation({...profile,Points:points},now).Readings,summary,names,productionNames,qualityNames,colors};})();

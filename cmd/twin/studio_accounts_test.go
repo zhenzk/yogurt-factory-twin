@@ -24,6 +24,26 @@ func TestStudioAccountPBKDF2KnownVector(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestStudioNamedOrRecoveryAllowsOnlyLocalOpenMode(t *testing.T) {
+	t.Setenv("TWIN_ADMIN_TOKEN", "")
+	t.Setenv("RENDER", "")
+	r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/api/studio/ai", bytes.NewReader([]byte(`{}`)))
+	r.RemoteAddr = "127.0.0.1:12345"
+	if !studioNamedOrRecovery(r) {
+		t.Fatal("direct loopback open-local request should be allowed")
+	}
+	r.Host = "plant.internal"
+	if studioNamedOrRecovery(r) {
+		t.Fatal("remote hostname must not inherit open-local authority")
+	}
+	t.Setenv("RENDER", "1")
+	r.Host = "127.0.0.1:8080"
+	if studioNamedOrRecovery(r) {
+		t.Fatal("Render must not allow anonymous local composition")
+	}
+}
+
 func TestStudioCreationHistoricAndAtomic(t *testing.T) {
 	db, e := sql.Open("sqlite", filepath.Join(t.TempDir(), "creation.db"))
 	if e != nil {

@@ -190,3 +190,22 @@
  .dash-scene-menu,.dash-help-menu{bottom:50px;width:calc(100% - 16px);max-width:400px}
  .dash-shell.dash-preview .dash-header h1{font-size:17px;line-height:23px}
 }
+
+.dash-alarms li a{color:var(--dash-text);overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
+.dash-alarms li a:hover,.dash-alarms li a:focus-visible{color:var(--dash-accent)}
+.dash-alarm-pages{display:flex;align-items:center;gap:8px;font-size:13px;flex-wrap:wrap}
+.dash-alarm-pages button{font:inherit;background:var(--dash-panel-alt);color:var(--dash-text);border:1px solid var(--dash-border);border-radius:5px;min-height:30px;cursor:pointer}
+.dash-alarm-pages button:disabled{opacity:.55;cursor:default}
+.dash-static-caption{font-size:12px;line-height:18px;color:var(--dash-warn);margin-bottom:4px}
+
+/* Let the rail scroll instead of shrinking cards and clipping their readings. */
+.dash-shell .dash-zone-left > .dash-widget,
+.dash-shell .dash-zone-right > .dash-widget {flex-shrink:0}
+
+.dash-alarm-detail{margin-top:8px;padding:10px;border:1px solid color-mix(in srgb,var(--dash-alarm) 44%,var(--dash-border));background:color-mix(in srgb,var(--dash-alarm) 10%,var(--dash-panel-alt));border-radius:8px;display:grid;gap:6px}
+.dash-alarm-detail-head,.dash-alarm-detail-grid{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:baseline}
+.dash-alarm-detail-head span{color:var(--dash-muted);font-size:12px}
+.dash-alarm-detail-value{font-size:28px;line-height:34px;font-weight:650;color:var(--dash-alarm);font-variant-numeric:tabular-nums}
+.dash-alarm-detail-value small{font-size:13px;color:var(--dash-muted)}
+.dash-alarm-detail-grid{grid-template-columns:auto 1fr;column-gap:12px;font-size:12px;color:var(--dash-muted)}
+.dash-alarm-detail-grid b{color:var(--dash-text);font-weight:600}

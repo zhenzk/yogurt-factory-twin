@@ -42,30 +42,103 @@ type aiJob struct {
 	cancel    context.CancelFunc
 	importing bool
 }
+
+// localAIConfigRecord is used solely as input/output of the encrypted local
+// settings store. Do not remove the json:"-" guard on aiConfig or use this
+// record for an HTTP response, project bundle or database snapshot.
+type localAIConfigRecord struct {
+	BaseURL string
+	APIKey  string
+	Model   string
+}
+
 type studioAI struct {
-	sessionScoped bool
-	mu            sync.Mutex
-	root          string
-	cfg           aiConfig
-	generation    uint64
-	tested        bool
-	providerBusy  bool
-	providerTimes []time.Time
-	planTimes     []time.Time
-	plans         map[string]aiStoredPlan
-	scenePlans    map[string]*sceneAIPlan
-	jobs          map[string]*aiJob
-	active        string
-	closed        bool
-	ctx           context.Context
-	cancel        context.CancelFunc
-	wg            sync.WaitGroup
+	sessionScoped    bool
+	localConfig      *studioLocalConfigStore
+	persistenceError string
+	restoreFailed    bool
+	mu               sync.Mutex
+	root             string
+	cfg              aiConfig
+	generation       uint64
+	tested           bool
+	providerBusy     bool
+	providerTimes    []time.Time
+	planTimes        []time.Time
+	plans            map[string]aiStoredPlan
+	scenePlans       map[string]*sceneAIPlan
+	jobs             map[string]*aiJob
+	active           string
+	closed           bool
+	ctx              context.Context
+	cancel           context.CancelFunc
+	wg               sync.WaitGroup
 }
 
 func newStudioAI(root string) *studioAI {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &studioAI{root: root, plans: make(map[string]aiStoredPlan), jobs: make(map[string]*aiJob), ctx: ctx, cancel: cancel}
 }
+
+// restoreLocalConfig is a startup-only operation for a private production
+// instance. Recheck the current address policy without DNS or provider calls;
+// a previously tested configuration is intentionally untested after restart.
+func (a *studioAI) restoreLocalConfig(store *studioLocalConfigStore) {
+	if store == nil || a.sessionScoped || isRender() {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.localConfig = store
+	a.tested = false
+	var record localAIConfigRecord
+	found, err := store.Load("ai", &record)
+	if err == nil && found {
+		var cfg aiConfig
+		cfg, err = normalizeAIConfig(record.BaseURL, record.APIKey, record.Model)
+		if err == nil {
+			a.cfg = cfg
+		}
+	}
+	if err != nil {
+		a.cfg = aiConfig{}
+		a.restoreFailed = true
+		a.persistenceError = "本机 AI 设置无法安全恢复；请检查本地密钥、账户和地址策略，或明确清除旧凭据后重新配置。"
+	}
+}
+
+// persistConfigLocked only runs under the AI lock and the current authorized
+// account action grant. Commit successful storage before changing live state;
+// never report an in-memory-only save as a durable one.
+func (a *studioAI) persistConfigLocked(cfg aiConfig, clearKey bool) error {
+	if a.localConfig == nil {
+		return nil
+	}
+	if a.restoreFailed && !clearKey {
+		return errors.New("本机 AI 设置尚未恢复；请先修复密钥并重启，或明确清除旧凭据，不会覆盖现有记录")
+	}
+	if a.restoreFailed || (clearKey && a.persistenceError != "") {
+		if err := a.localConfig.Delete("ai"); err != nil {
+			a.persistenceError = "无法清除旧的本机 AI 设置；请检查本地密钥目录及账户权限。"
+			return errors.New("无法清除旧的本机 AI 设置")
+		}
+		// An explicit clear allows recovering an unreadable old AI record,
+		// but never silently clears other integrations sharing the key.
+		a.restoreFailed = false
+		// If writing replacement settings fails, the explicit removal must
+		// still revoke the previous in-memory key and test generation.
+		a.cfg = aiConfig{}
+		a.tested = false
+		a.generation++
+	}
+	if err := a.localConfig.Save("ai", localAIConfigRecord{BaseURL: cfg.BaseURL, APIKey: cfg.APIKey, Model: cfg.Model}); err != nil {
+		a.persistenceError = "无法安全保存本机 AI 设置；请检查本地密钥目录及账户权限。"
+		return errors.New("本机 AI 设置未保存")
+	}
+	a.persistenceError = ""
+	return nil
+}
+
 func (a *studioAI) close() {
 	if a == nil {
 		return
@@ -129,9 +202,6 @@ func aiReadJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return nil
 }
 func aiCredentialTransport(r *http.Request) bool {
-	if isRender() {
-		return studioApprovedAccountTransport(r)
-	}
 	if r.TLS != nil {
 		return true
 	}
@@ -145,7 +215,11 @@ func (a *studioAI) configViewLocked() map[string]any {
 		paths.blender = ""
 		paths.script = ""
 	}
-	return map[string]any{"sessionScoped": a.sessionScoped, "layoutOnly": a.sessionScoped, "enabled": true, "adminOnly": true, "baseURL": a.cfg.BaseURL, "model": a.cfg.Model, "keyConfigured": a.cfg.APIKey != "", "providerTested": a.tested, "workerAvailable": paths.worker != "", "blenderAvailable": paths.blender != "", "scriptAvailable": paths.script != "", "protocol": "2025-06-18", "transport": "stdio", "credentialStorage": "memory", "planTTLMinutes": int(aiPlanTTL / time.Minute), "jobTTLMinutes": int(aiJobTTL / time.Minute), "maxJobs": aiMaxJobs, "maxGLBBytes": studioai.MaxGLBBytes, "maxComponents": studioai.MaxParts}
+	storage, persistence := "memory", "session"
+	if a.localConfig != nil {
+		storage, persistence = "local-encrypted", "local-encrypted"
+	}
+	return map[string]any{"persistence": persistence, "persistenceError": a.persistenceError, "sessionScoped": a.sessionScoped, "layoutOnly": a.sessionScoped, "enabled": true, "adminOnly": true, "baseURL": a.cfg.BaseURL, "model": a.cfg.Model, "keyConfigured": a.cfg.APIKey != "", "providerTested": a.tested, "workerAvailable": paths.worker != "", "blenderAvailable": paths.blender != "", "scriptAvailable": paths.script != "", "protocol": "2025-06-18", "transport": "stdio", "credentialStorage": storage, "planTTLMinutes": int(aiPlanTTL / time.Minute), "jobTTLMinutes": int(aiJobTTL / time.Minute), "maxJobs": aiMaxJobs, "maxGLBBytes": studioai.MaxGLBBytes, "maxComponents": studioai.MaxParts}
 }
 func (a *studioAI) configRoute(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
@@ -208,6 +282,11 @@ func (a *studioAI) configRoute(w http.ResponseWriter, r *http.Request) {
 		grant, valid := studioAccountAction(r)
 		if !valid {
 			errJSON(w, 403, errStudioAccountRevoked.Error())
+			return
+		}
+		if err := a.persistConfigLocked(cfg, in.ClearKey); err != nil {
+			grant()
+			errJSON(w, 409, err.Error())
 			return
 		}
 		if cfg != a.cfg {
@@ -281,11 +360,6 @@ func (a *studioAI) providerRoute(w http.ResponseWriter, r *http.Request, kind st
 	if kind != "plan" && !studioFinishSmallBody(w, r) {
 		return
 	}
-	permit, allowed := renderAIProviderPermit(w)
-	if !allowed {
-		return
-	}
-	defer permit()
 	var prompt, previousID string
 	if kind == "plan" {
 		var in struct {
@@ -810,20 +884,15 @@ func (c *aiCapture) Write(p []byte) (int, error) {
 }
 
 func (s *Server) studioAIRoute(w http.ResponseWriter, r *http.Request, p string) {
-	w.Header().Set("Cache-Control", "no-store")
 	// AI credentials and every generated artifact require an actual configured
 	// admin token, including direct localhost; normal viewer tokens never pass.
 	if !studioNamedOrRecovery(r) {
 		errJSON(w, 403, "AI 建模需要登录维护账号或提供恢复口令")
 		return
 	}
-	if isRender() && p != "ai/config" && p != "ai/models" && p != "ai/test" {
-		errJSON(w, 403, "公开云端仅支持当前会话AI配置、连通测试和模板场景布局；GLB生成与入库需本地Blender")
-		return
-	}
-	a := s.studioAIForRequest(r)
+	a := s.ai
 	if a == nil {
-		errJSON(w, 503, "AI 建模模块尚未启动或当前会话已失效")
+		errJSON(w, 503, "AI 建模模块尚未启动")
 		return
 	}
 	switch p {

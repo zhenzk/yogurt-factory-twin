@@ -55,14 +55,9 @@ func main() {
 	dbPath := flag.String("db", os.Getenv("TWIN_DB"), "SQLite 数据库文件路径")
 	rootFlag := flag.String("root", os.Getenv("TWIN_ROOT"), "静态文件根目录")
 	flag.Parse()
+
 	root := resolveRoot(*rootFlag)
-	if err := configureRenderDemoAccount(root); err != nil {
-		log.Printf("Render demo remains read-only: %v", err)
-	}
-	if isRender() {
-		// The public example never opens a pre-existing deployment database.
-		*dbPath = filepath.Join(root, "data", "studio-public-example-v15.db")
-	} else if *dbPath == "" {
+	if *dbPath == "" {
 		*dbPath = filepath.Join(root, "data", "twin.db")
 	}
 	// Preflight an existing database through a read-only connection before WAL or legacy seeding.
@@ -116,10 +111,6 @@ func main() {
 	if err := s.initStudio(); err != nil {
 		log.Fatal("init studio: ", err)
 	}
-	if err := s.seedRenderDemoAccount(); err != nil {
-		renderDemoAccountGate = ""
-		log.Printf("Render demo remains read-only: account initialization failed")
-	}
 	if err := studioRequireRecoveryForExistingAccounts(db); err != nil {
 		log.Fatal(err)
 	}
@@ -130,6 +121,13 @@ func main() {
 		log.Printf("optional teaching example unavailable; existing factory service continues: %v", err)
 	}
 	s.ai = newStudioAI(root)
+	// Only the private production instance may restore local encrypted settings.
+	// Render and explicit demo runs continue using memory-only state.
+	if !s.studioDemo && !isRender() {
+		privateConfig := newStudioLocalConfigStore(*dbPath)
+		s.ai.restoreLocalConfig(privateConfig)
+		s.restoreLocalMQTTConfig(privateConfig)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.route)
 	srv := &http.Server{

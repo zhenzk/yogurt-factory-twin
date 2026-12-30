@@ -30,7 +30,11 @@
 @media(max-width:780px){.re-workspace{display:flex;flex-direction:column}.re-center{order:0}.re-library{order:1}.re-inspector{order:2}.re-library,.re-inspector{max-height:none}.re-map,.re-scene{min-height:365px}.re-template-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.re-header{padding:8px}.re-header h4.ant-typography{font-size:14px}.re-toolbar{padding:6px}.re-toolbar .ant-btn{font-size:12px}}
 .re-assets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(115px,1fr));gap:8px;max-height:48dvh;overflow:auto;padding:8px 0}
 .re-assets-grid button{display:flex;flex-direction:column;gap:4px;align-items:start;text-align:left;border:1px solid #dce3eb;background:#fff;border-radius:6px;padding:6px;color:#243042;cursor:pointer;min-width:0}
-.re-assets-grid button.selected{border:2px solid #1677ff;background:#e8f3ff}
+.re-assets-grid button.selected{border-color:#1677ff;box-shadow:inset 0 0 0 1px #1677ff;background:#e8f3ff}
+/* Loading thumbnails can change their DOM between pointerdown and click. */
+.re-assets-grid button>*{pointer-events:none}
+.re-assets-grid button:disabled{cursor:wait}
+.re-asset-selection{font-size:13px;color:#34546f;overflow-wrap:anywhere}
 .re-assets-grid img{width:100%;height:82px;object-fit:contain;background:#edf1f6}
 .re-assets-grid strong{font-size:12px;overflow-wrap:anywhere}.re-assets-grid small{font-size:11px;color:#6b7785}
 .re-json{max-height:260px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f7fa;padding:8px}

@@ -34,11 +34,12 @@ type StudioConnection struct {
 }
 
 // StudioDataTag is a computed label shown above a workshop/building on the
-// big screen. PointIDs reference points on the tile itself or its devices;
+// big screen. Refs are ordered and scoped to this tile or its direct children.
 // Formula aggregates their current values (avg/sum/max/min/first).
 type StudioDataTag struct {
 	Label, Unit, Formula string
-	PointIDs             []string
+	PointIDs             []string             `json:",omitempty"` // Legacy: unique within the area only.
+	Refs                 []StudioDashboardRef `json:",omitempty"`
 }
 type StudioTile struct {
 	ID, Name, Kind                            string
@@ -193,26 +194,6 @@ func studioIsDecor(t StudioTile) bool {
 func studioOverlapAllowed(a, b StudioTile) bool {
 	return studioSpatialOverlapAllowed(a, b)
 }
-func validateStudioDataTag(t StudioTile) error {
-	if t.DataTag == nil {
-		return nil
-	}
-	tag := t.DataTag
-	if utf8.RuneCountInString(tag.Label) > 40 || utf8.RuneCountInString(tag.Unit) > 16 || len(tag.PointIDs) > 16 {
-		return errors.New("数据标签名称、单位或点位数量无效")
-	}
-	switch tag.Formula {
-	case "", "avg", "sum", "max", "min", "first":
-	default:
-		return errors.New("数据标签计算方式无效")
-	}
-	for _, id := range tag.PointIDs {
-		if !studioIDPattern.MatchString(strings.ReplaceAll(id, ".", "_")) {
-			return errors.New("数据标签点位编号无效")
-		}
-	}
-	return nil
-}
 func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) error {
 	if !studioName(f.Name, 80) || utf8.RuneCountInString(f.Description) > 1000 {
 		return errors.New("名称需 1–80 字，说明最多 1000 字")
@@ -330,7 +311,7 @@ func validateStudioAssets(f *StudioFactory, kindLookup func(string) string) erro
 				return e
 			}
 			if e := validateStudioDataTag(t); e != nil {
-				return e
+				return fmt.Errorf("%s：%w", t.Name, e)
 			}
 			switch t.AreaKind {
 			case "", "sign", "hydrant", "workshop", "energy", "warehouse", "coldstore", "office", "parking", "road", "green", "vehicle", "fence", "wall", "gate", "lamp", "tree", "pool", "chimney", "tankyard", "solar", "solarcarport", "windturbine", "coolingtower", "boilerhouse", "wastewater", "substation", "firepool", "piperack", "trestle", "silos", "charger":
@@ -440,6 +421,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	case p == "mqtt" || strings.HasPrefix(p, "mqtt/"):
 		s.studioMQTTRoute(w, r, p)
+		return
+	case strings.HasPrefix(p, "dashboard-check/"):
+		s.studioDashboardPointCheck(w, r, strings.TrimPrefix(p, "dashboard-check/"))
 		return
 	case strings.HasPrefix(p, "dashboard-ai/"):
 		s.studioDashboardAIRoute(w, r, p)

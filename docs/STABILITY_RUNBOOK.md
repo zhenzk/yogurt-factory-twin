@@ -1,3 +1,23 @@
+# Windows 交付与恢复检查
+
+当前工程目录为 D:\yili\code\3D。以下历史版本记录用于追溯。当前 Schema 9。运行账户、正式库、离线介质和只读网络均需由现场负责人确认。
+
+1. 拷贝运行包前核对可信来源和文件哈希。打包脚本会在 OFFLINE-MANIFEST.json 的 StartupPreflight 和 OFFLINE-START.txt 中记录两个入口的签名、来源区域与构建机策略，不执行启动脚本。加 -RequireTrustedStartup 可在签名无效、无法验证或执行被阻止时拒绝出包。
+2. 在目标机的实际服务账号下再执行以下只读检查。下载或跨机分发可能改变来源标记。Blocked 表示预期被阻止，NeedsReview 需要审核。SignatureValid 仍需确认发布者、实际策略和目标终端限制。清单哈希仅供完整性比对。
+
+~~~powershell
+Get-ExecutionPolicy -List
+foreach ($entry in @('.\start-platform.ps1','.\supervise-platform.ps1')) {
+    Get-AuthenticodeSignature -LiteralPath $entry | Select-Object Path,Status
+    Get-Item -LiteralPath $entry -Stream '*' | Select-Object FileName,Stream
+    Get-FileHash -LiteralPath $entry -Algorithm SHA256
+}
+~~~
+
+3. 如 RemoteSigned 下脚本属于 Internet 来源且未签名，请向交付方申请有效签名或厂方 IT 批准的可信分发流程。不要更改系统策略、忽略警告或自动移除来源标记。
+4. 在新的独立回环库演练正常启动、相同实例重复启动保护、备份、校验、恢复到另一新路径、受控崩溃与有限重启、明确停止。保留 SQLite 一致备份和单独授权的配置保全记录。恢复测试不带原 .settings，避免自动连接。参见 [私有配置](PRIVATE_CONFIGURATION.md)。
+5. 健康接口的 ok 仅代表服务和存储检查结果。授权查看者另查采集状态和点位有效率，验收断线、过期和手动停止。历史固定试验不计入当前版本验收。
+
 # 0.7 单厂单实例运维：Windows 守护、备份与恢复
 
 本手册给一厂一人运维使用。正常编辑与发布仍用原入口；可选的 `supervise-platform.ps1` 仅管理它亲自启动的进程、生产模式及回环 HTTP。不会注册 Windows 服务/计划任务、打开防火墙或 LAN，不依赖 AI/Blender。启用前检查磁盘空间、数据库文件位置、Windows 账号及工厂 IT 的部署要求。该脚本是单机自恢复选项，不是已经验证的高可用系统。
@@ -7,8 +27,8 @@
 在项目目录 PowerShell 中，替换下列路径为本厂**已确认**的真实 SQLite 数据库和独立备份目录：
 
 ~~~powershell
-cd 'D:\yili\code\3D-platform'
-$live = 'D:\yili\code\3D-platform\data\twin.db'
+cd 'D:\yili\code\3D'
+$live = 'D:\yili\code\3D\data\twin.db'
 $backup = 'D:\factory-backups\3D-platform'
 .\supervise-platform.ps1 -Db $live -BackupDir $backup -Port 8080
 ~~~
@@ -26,7 +46,7 @@ $backup = 'D:\factory-backups\3D-platform'
 **优先使用停止标记或本窗口 Ctrl+C**，不使用按进程名批量结束。停止标记从另一 PowerShell 窗口创建：
 
 ~~~powershell
-$live = 'D:\yili\code\3D-platform\data\twin.db'
+$live = 'D:\yili\code\3D\data\twin.db'
 [IO.File]::WriteAllText($live+'.supervisor.stop','operator stop')
 Get-Content -LiteralPath ($live+'.supervisor-status.json') -Raw
 ~~~
@@ -66,7 +86,7 @@ if ($m.Integrity -ne 'ok' -or $m.SHA256 -ne $actual) { throw '备份哈希不匹
 if ($LASTEXITCODE -ne 0) { throw '备份完整性验证失败' }
 .\studio-maint.exe restore --src $src --out $dst
 if ($LASTEXITCODE -ne 0) { throw '恢复失败' }
-.\twin-platform.exe --host 127.0.0.1 --port 18081 --db $dst --root 'D:\yili\code\3D-platform'
+.\twin-platform.exe --host 127.0.0.1 --port 18081 --db $dst --root 'D:\yili\code\3D'
 ~~~
 
 用另一终端访问新端口：查看 /api/health、已发布工厂/车间、设备模型/贴图是否正常，验证资产哈希和发布代次。恢复验证完再停止该测试实例，由运维人明确选择恢复库的路径作为新主库；原故障库保留，不自动替换、更名或删除，绝不向在线库写入恢复数据。
@@ -76,9 +96,9 @@ if ($LASTEXITCODE -ne 0) { throw '恢复失败' }
 当前没有创建或修改任何系统服务/计划任务。如工厂 IT 批准，可在 Windows「任务计划程序」中手工新建任务：
 
 - 使用专用最小权限 Windows 账号（可访问已授权的项目、数据、备份目录）。根据实际开机策略选择登录时/启动时，并设置不重复启动任务的实例策略。
-- 动作为已安装的 PowerShell 7，例如 `pwsh.exe`；参数为 `-NoProfile -File "D:\yili\code\3D-platform\supervise-platform.ps1" -Db "<实际库>" -BackupDir "<独立备份目录>" -Port 8080`，工作目录设为项目目录，不加 `-Initialize`（除非确认创建新实例）。
+- 动作为已安装的 PowerShell 7，例如 `pwsh.exe`；参数为 `-NoProfile -File "D:\yili\code\3D\supervise-platform.ps1" -Db "<实际库>" -BackupDir "<独立备份目录>" -Port 8080`，工作目录设为项目目录，不加 `-Initialize`（除非确认创建新实例）。
 - 不设置“如果任务失败则无限重启”等规则，以免绕过脚本重启预算；禁用未经验证的强制超时停止。维护时先用 stop marker 等待正常退出，不能只强制结束任务。重启前若有上次 stop marker，按上节人工清理。
-- 不在动作参数中保存管理员口令/API Key；无人值守需要凭据时由 IT 配置安全的账号环境。AI/Blender 不在运行守护的必要依赖内，当前 AI API Key 依旧只存主服务进程内存，重启后需重新配置。
+- 不在动作参数中保存管理员口令/API Key；无人值守需要凭据时由 IT 配置安全的账号环境。AI/Blender 不在运行守护的必要依赖内，本地正式 AI 和 MQTT 配置按 PRIVATE_CONFIGURATION.md 独立保护，重启后 AI 需重新测试。
 
 ## 6. 本机短时验证范围
 
@@ -137,3 +157,9 @@ Schema4仅最小7日/最多1000条AI事务回执，应用与审计/草稿同事�
 ### V1.4 历史容量审核与恢复
 
 80%预警即审核历史。恢复管理员预览确认可移出版本；当前/访客引用/最近备用受保护，实际完整备份/manifest/SHA核验后才能事务移出。失败历史不删，响应未知只查结果。快照含私有场景、账户盐哈希、上传资源/数据配置；本地ACL及经授权独立备份，禁止公开或作为工程包外发。限单文件768MiB、目录4GiB/24文件；容量不足或无法确认时拒绝，不默认删历史备份、不在运行库VACUUM。40→归档→41为逻辑容量释放，不等于物理盘缩小。核对Get-FileHash SHA256、使用匹配版studio-maint verify/restore到新独立库、核验审批/发布和资产；绝不覆盖正式库。真实满盘、掉电RPO、实际LAN/TLS/目标硬件与固定1.4/现场72h未证实。
+
+## 运行快照与告警回归
+
+轮流打开两个已发布的工厂，核对标题、版本、告警、单位与读数未混用。解析后的快照最多保留最近两个工厂，按工厂 ID、活动版本和发布代次校验。更大工程应测量内存占用。摘要和大屏采样各复用不足一秒，采集启停或断线状态变化后重新读取。轮询周期和缓存会影响同步时间，不能用作设备联锁。切换第三个工厂会淘汰最久未使用的项目，冷读和大点表详情仍需关注响应时间。
+
+检查运行中的普通全景、纯场景和大屏。验证阈值相等、越限、陈旧、断网、复网和手动停止。缺数与告警恢复必须分开判断。纯场景在缺数或读取异常时给出角标。断开后没有可信的历史事件和确认记录，仍需按现场报警系统核实。

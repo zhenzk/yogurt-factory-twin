@@ -200,3 +200,16 @@ func TestStudioStaticShippedManifest(t *testing.T) {
 		staticGET(t, ts.URL, "/assets/thumbnails/"+n+".png", "", 200, "")
 	}
 }
+
+func TestStudioLocalConfigNotStatic(t *testing.T) {
+	root := t.TempDir()
+	store := newStudioLocalConfigStore(filepath.Join(root, "synthetic.db"))
+	if err := store.Save("ai", map[string]string{"credential": "fixture-only"}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(http.HandlerFunc((&Server{root: root}).route))
+	defer ts.Close()
+	for _, p := range []string{"/synthetic.db.settings/config.key", "/synthetic.db.settings/ai.enc"} {
+		staticGET(t, ts.URL, p, "", 404, "")
+	}
+}

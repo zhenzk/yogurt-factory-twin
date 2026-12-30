@@ -99,6 +99,43 @@ export const AREA_TEMPLATES=[
  ['物流货车','车辆','builtin:truck',9,3,'#84959b','equipment',false,'vehicle'],
 ].map(([Name,Category,Model,WidthMeters,DepthMeters,Color,Kind,Flat,AreaKind])=>({ID:'area:'+Name,Name,Category,ModelName:'区域模板',WidthMeters,DepthMeters,Available:true,Area:true,Tile:{Kind,Model,Color,Flat,AreaKind,Points:[]},OfficeExample:Name==='三层行政楼'}));
 export function fillOfficeExample(tile){const levels=['1F 接待大厅','2F 协同办公','3F 培训会议'],areas=['接待功能区（示意）','协同办公区（示意）','培训会议区（示意）'],colors=['#87a5bd','#9aaf9e','#b5a2be'];tile.Elevation=0;tile.OccupancyHeight=12;tile.RoadClearance=0;tile.Floors=levels.map((Name,i)=>({ID:uid(),Name,Elevation:i*4,Height:4}));tile.Devices=tile.Floors.map((f,i)=>({ID:uid(),Kind:'equipment',Name:areas[i],X:2,Z:2,W:10,D:6,Rotation:0,Color:colors[i],Model:'',Texture:'',ModelScale:1,OccupancyHeight:.12,FloorID:f.ID,Devices:[],Points:[]}));return tile}
+// Legacy point IDs were local to their owner. Never infer an owner from
+// traversal order, even when one of the matching devices is currently offline.
+export const tagKey=(tile,id)=>tile+':'+id;
+export const tagRef=key=>{const [TileID,PointID]=key.split(':');return {TileID,PointID}};
+export function tagSelection(tile,tag=tile?.DataTag){
+ if(!tag)return [];
+ if(tag.Refs?.length)return tag.Refs.map(r=>tagKey(r.TileID,r.PointID));
+ const owners=new Map();
+ for(const t of [tile,...(tile?.Devices||[])])for(const p of t?.Points||[]){
+  owners.set(p.ID,owners.has(p.ID)?'':t.ID)
+ }
+ return (tag.PointIDs||[]).map(id=>tagKey(owners.get(id)||'',id))
+}
 export function cloneTile(t){
- const c=JSON.parse(JSON.stringify(t));c.ID=uid();c.Points=(c.Points||[]).map(p=>({...p,ID:uid()}));const old=c.Devices||[];c.Devices=old.map(cloneTile);const refs=new Map(old.map((d,i)=>[d.ID,c.Devices[i].ID]));c.Connections=(c.Connections||[]).filter(l=>refs.has(l.From)&&refs.has(l.To)).map(l=>({...l,From:refs.get(l.From),To:refs.get(l.To)}));return c
+ const c=copyObject(t),tiles=new Map(),points=new Map();
+ function cloneStructure(old,next){
+  next.ID=uid();tiles.set(old.ID,next.ID);
+  delete next.LegacyDeviceID;
+  next.Points=(old.Points||[]).map(p=>{
+   const ID=uid();points.set(tagKey(old.ID,p.ID),{TileID:next.ID,PointID:ID});
+   // Explicit demo profiles stay synthetic. Real/legacy channels use the
+   // editor's existing unbound representation, with no active alarm rule.
+   if(p.Source==='simulate')return {...p,ID};
+   return {ID,Name:p.Name,Unit:p.Unit,Node:p.Node,Display:p.Display,Source:'mqtt',
+    Address:'待接入（未配置精确源）',Min:0,Max:100,Base:50,PeriodSec:12,
+    AlarmEnabled:false,AlarmLow:0,AlarmHigh:100}
+  });
+  next.Devices=next.Devices||[];
+  next.Devices.forEach((child,i)=>cloneStructure(old.Devices[i],child));
+  next.Connections=(old.Connections||[]).filter(l=>tiles.has(l.From)&&tiles.has(l.To))
+   .map(l=>({...l,From:tiles.get(l.From),To:tiles.get(l.To)}));
+  if(old.DataTag){
+   const keys=tagSelection(old);
+   next.DataTag.Refs=keys.map(k=>points.get(k)||{TileID:'',PointID:tagRef(k).PointID});
+   delete next.DataTag.PointIDs
+  }
+ }
+ cloneStructure(t,c);
+ return c
 }

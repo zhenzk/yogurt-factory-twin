@@ -174,10 +174,6 @@ func (s *Server) studioTemplateRoute(w http.ResponseWriter, r *http.Request) {
 			errJSON(w, 400, "名称、分类、型号、说明或标准尺寸无效")
 			return
 		}
-		if t.Area && isRender() {
-			errJSON(w, 403, "Public demo uses built-in areas only")
-			return
-		}
 		if t.Area {
 			if e := validateStudioAreaTemplate(t); e != nil {
 				errJSON(w, 400, e.Error())

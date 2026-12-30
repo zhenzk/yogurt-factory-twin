@@ -1,4 +1,4 @@
-(()=>{'use strict';const budgets=Object.freeze({models:60,distinctModels:20,labels:96,sourceBytes:48*1048576,modelBytes:24*1048576,textureBytes:8*1048576,sourceAccessors:3000000,decodedPixels:48*1024*1024,sceneMeshes:1200,sceneTriangles:2000000,externalTextures:12});
+(()=>{'use strict';const budgets=Object.freeze({models:60,distinctModels:20,labels:96,connections:256,sourceBytes:48*1048576,modelBytes:24*1048576,textureBytes:8*1048576,sourceAccessors:3000000,decodedPixels:48*1024*1024,sceneMeshes:1200,sceneTriangles:2000000,externalTextures:12});
 function modelImagePixels(bytes){if(bytes.length>=24&&bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71){const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),w=dv.getUint32(16),h=dv.getUint32(20);if(w>0&&h>0&&w<=4096&&h<=4096)return w*h}
  if(bytes.length>4&&bytes[0]===255&&bytes[1]===216){let i=2;while(i+4<bytes.length){if(bytes[i++]!==255)break;while(bytes[i]===255)i++;const mark=bytes[i++];if(mark===217||mark===218)break;if(mark===1||(mark>=208&&mark<=215))continue;const n=bytes[i]*256+bytes[i+1];if(n<2||i+n>bytes.length)break;if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(mark)&&n>=7){const h=bytes[i+3]*256+bytes[i+4],w=bytes[i+5]*256+bytes[i+6];if(w>0&&h>0&&w<=4096&&h<=4096)return w*h}i+=n}}
  throw Error('贴图尺寸或格式超出预览预算')}
@@ -351,13 +351,20 @@ function createPreview(host,options){
  }
  // Derived display context only. No added approved object or surveyed boundary.
  const dairyContext=options.dairyContext&&!bm&&isFactory&&panorama&&ts.length===3&&['builtin:factorybuilding','builtin:energybuilding','builtin:warehousebuilding'].every(m=>ts.some(t=>t.Model===m&&t.Kind!=='equipment'))&&(!options.groundTexture||options.groundTexture==='builtin:concrete048-color');
- const preLinkCost=geometryCost(visualContext);const links=Array.isArray(options.connections)&&!visit&&!detailView?options.connections.slice(0,256):[];
- const tileMap=new Map(ts.map(t=>[t.ID,t]));let linkCount=0;
- for(const link of links){const a=tileMap.get(link.From),b=tileMap.get(link.To);if(!a||!b||a===b)continue;const ax=centerX(a),az=centerZ(a),bx=centerX(b),bz=centerZ(b),dx=bx-ax,dz=bz-az;if(Math.hypot(dx,dz)<.02)continue;const kind=link.Kind,color=kind==='agv'?0xcb9d40:kind==='conveyor'?0x456c82:kind==='utility'?0xc07c45:0x94bbc8;
+ const preLinkCost=geometryCost(visualContext),tileMap=new Map(ts.map(t=>[t.ID,t]));
+ const relevantLinks=Array.isArray(options.connections)&&!visit&&!detailView?options.connections.filter(l=>tileMap.has(l.From)&&tileMap.has(l.To)):[];
+ const focusLinks=new Set(options.priorityIds||[]);
+ const linkRank=l=>(focusLinks.has(l.From)||focusLinks.has(l.To)?0:2)+(l.Kind==='utility'?1:0);
+ const links=relevantLinks.length>budgets.connections?relevantLinks.slice().sort((a,b)=>linkRank(a)-linkRank(b)):relevantLinks;
+ const drawnLinks=new Set();let linkCount=0;
+ for(const link of links){if(linkCount>=budgets.connections)break;const a=tileMap.get(link.From),b=tileMap.get(link.To);if(!a||!b||a===b)continue;const ax=centerX(a),az=centerZ(a),bx=centerX(b),bz=centerZ(b),dx=bx-ax,dz=bz-az;if(Math.hypot(dx,dz)<.02)continue;const kind=link.Kind,color=kind==='agv'?0xcb9d40:kind==='conveyor'?0x456c82:kind==='utility'?0xc07c45:0x94bbc8;
  const height=kind==='agv'?.035:kind==='conveyor'?.45:isFactory?Math.max(1.1,unit*.6):.8;const ay=baseY(a)+height,by=baseY(b)+height,pts=[new T.Vector3(ax,ay,az),new T.Vector3(bx,ay,az),new T.Vector3(bx,by,bz)];
  const geom=new T.BufferGeometry().setFromPoints(pts);const route=new T.Line(geom,kind==='agv'?new T.LineDashedMaterial({color,dashSize:.45,gapSize:.22}):new T.LineBasicMaterial({color}));route.computeLineDistances();visualContext.add(route);
- if(kind!=='agv')for(let i=1;i<pts.length;i++){const v=pts[i].clone().sub(pts[i-1]),l=v.length();if(l<.025)continue;const m=new T.Mesh(new T.CylinderGeometry(kind==='conveyor'?.12:.055,kind==='conveyor'?.12:.055,l,6),new T.MeshStandardMaterial({color,roughness:.5,metalness:.5}));m.position.copy(pts[i-1]).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());visualContext.add(m)}linkCount++}
+ if(kind!=='agv')for(let i=1;i<pts.length;i++){const v=pts[i].clone().sub(pts[i-1]),l=v.length();if(l<.025)continue;const m=new T.Mesh(new T.CylinderGeometry(kind==='conveyor'?.12:.055,kind==='conveyor'?.12:.055,l,6),new T.MeshStandardMaterial({color,roughness:.5,metalness:.5}));m.position.copy(pts[i-1]).addScaledVector(v,.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),v.normalize());visualContext.add(m)}drawnLinks.add(link);linkCount++}
  host.dataset.renderConnections=String(linkCount);
+ host.dataset.renderConnectionsTotal=String(relevantLinks.length);
+ const partialLinks=linkCount<relevantLinks.length;
+ if(partialLinks)host.dataset.renderOmittedConnections=JSON.stringify(links.filter(l=>!drawnLinks.has(l)).map(l=>[l.From,l.To,l.Kind]));
  const contextBefore=geometryCost(visualContext),decor=new T.Group();visualContext.add(decor);
  if(dairyContext){
   const X=minX*unit,Z=minZ*unit,X2=maxX*unit,Z2=maxZ*unit,W=X2-X,D=Z2-Z,m=Math.min(unit,8),border=Math.min(m*.45,3);
@@ -388,7 +395,7 @@ function createPreview(host,options){
  }else delete host.dataset.visualContext;
  const contextAfter=geometryCost(visualContext),decorCost={meshes:contextAfter.meshes-contextBefore.meshes,triangles:contextAfter.triangles-contextBefore.triangles};
  function renderingFailure(reason){if(dead||lost)return;lost=true;host.dataset.renderMode='unavailable';ac.abort();cancelAnimationFrame(raf);raf=0;status.textContent=reason+' · 目录仍可查看，请重新加载三维画面';options.onContextLost?.(reason)}
- function render(){raf=0;if(dead||lost||document.hidden)return;try{r.render(scene,camera)}catch{renderingFailure('三维渲染异常')}}
+ function render(){raf=0;if(dead||lost||document.hidden)return;try{if(alarmMesh?.visible)placeAlarmMarkers();r.render(scene,camera)}catch{renderingFailure('三维渲染异常')}}
  function schedule(){if(!dead&&!lost&&!document.hidden&&!raf)raf=requestAnimationFrame(render)}
  function dashboardFit(id){if(!dashboardMode||dead||lost)return false;const w=host.clientWidth||1,h=host.clientHeight||1;if(w<40||h<40)return false;const points=[],global=new T.Box3(),box=new T.Box3(),corner=(b,out)=>{for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z])out.push(new T.Vector3(x,y,z))},append=obj=>{obj.updateMatrixWorld(true);box.setFromObject(obj);if(box.isEmpty()||!Number.isFinite(box.min.x+box.min.y+box.min.z+box.max.x+box.max.y+box.max.z))return;global.union(box);if(points.length<=6000)corner(box,points)};
   const candidates=clickable.filter(o=>!o.isSprite&&(!id||o.userData.studioTile===id)),tileByID=new Map(ts.map(t=>[t.ID,t])),keyBodies=id?candidates:candidates.filter(o=>{const t=tileByID.get(o.userData.studioTile);return t&&(!t.Flat&&!noSceneLabel(t)||!!t.DataTag)}),bodies=keyBodies.length?keyBodies:candidates,keyIDs=new Set(bodies.map(o=>o.userData.studioTile));for(const o of bodies)append(o);if(!points.length)append(floor);
@@ -468,15 +475,86 @@ function createPreview(host,options){
   if(schematicBuilding(t)){const mass=massing(t,w,d);if(mass)return mass}
   if(!t.Model){const dec=areaDecor(t,w,d);if(dec)return dec}
   const plannedH=occupation(t)||(schematicBuilding(t)?storeyTop(t):0),h=plannedH||(t.Flat?.18:page==='factory'?Math.max(2,Math.min(12,Math.min(w,d)*.45)):Math.max(.6,Math.min(3,Math.min(w,d)*.75)));const mat=new T.MeshStandardMaterial({color:t.Color,roughness:t.CustomMaterial?t.Roughness:.72,metalness:t.CustomMaterial?t.Metalness:.12});const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.rotation.y=(t.Rotation||0)*Math.PI/180;if(plannedH)m.scale.set(1,1,1);else if(stripArea(t))m.scale.set(1,t.ModelScale||1,1);else m.scale.setScalar(t.ModelScale||1);m.position.set(centerX(t),h/2*(plannedH?1:(t.ModelScale||1))+(plannedH?baseY(t):visualY(t)),centerZ(t));if(visit){m.castShadow=visitShadowCasters++<80;m.receiveShadow=true;r.shadowMap.needsUpdate=true}scene.add(m);mark(m,t);if(explicitSpatial){noteSpatial(t,m);maxModelHeight=Math.max(maxModelHeight,new T.Box3().setFromObject(m).max.y)}return m}
- const labels=new Map(),arrows=new Map(),lastStates=new Map();
+ const labels=new Map(),lastStates=new Map(),alarmTops=new Map();
+ // The scene is bounded at 120 top-level or 250 child objects. One shared
+ // instance buffer keeps alarms visible independently of the 96 text labels.
+ let alarmMesh=null;
+ const alarmTiles=[];
+ // A fixed screen-space arrow stays legible on distant placeholders as well
+ // as loaded models. Its actual geometry handles both display and picking.
+ function alarmGeometry(){
+  const positions=[],colors=[];
+  function arrow(hex,k,offset){
+   const c=new T.Color(hex);
+   const points=[[0,0],[.47,.54],[.19,.54],[.19,1],[-.19,1],[-.19,.54],[-.47,.54]];
+   for(const i of [0,1,6,2,3,4,2,4,5]){
+    const [x,y]=points[i];positions.push(x*k,y*k+offset,0);colors.push(c.r,c.g,c.b)
+   }
+  }
+  arrow(0xffffff,1,0);arrow(0xe02e2e,.80,.09);
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  return g
+ }
+ function refreshAlarms(){
+  alarmTiles.length=0;
+  if(!screenLabelOptIn||screenMode)for(const t of ts)if(lastStates.get(t.ID)?.startsWith('alarm|'))alarmTiles.push(t);
+  host.dataset.alarmIndicators=String(alarmTiles.length);
+  if(!alarmTiles.length){if(alarmMesh){alarmMesh.visible=false;alarmMesh.count=0}return}
+  if(!alarmMesh){
+   alarmMesh=new T.InstancedMesh(alarmGeometry(),new T.MeshBasicMaterial({vertexColors:true,transparent:true,fog:false,toneMapped:false,depthTest:false,depthWrite:false}),ts.length);
+   alarmMesh.renderOrder=10;alarmMesh.frustumCulled=false;scene.add(alarmMesh)
+  }
+  alarmMesh.visible=true;alarmMesh.count=alarmTiles.length;
+  for(const t of alarmTiles){
+   if(labels.has(t.ID)||alarmTops.has(t.ID))continue;
+   const body=objects.find(([o])=>o.ID===t.ID)?.[1];
+   const top=body&&new T.Box3().setFromObject(body).max.y;
+   alarmTops.set(t.ID,Number.isFinite(top)?top:baseY(t)+Math.max(1,occupation(t)))
+  }
+ }
+ const arrowTransform=new T.Matrix4(),arrowScale=new T.Vector3(),arrowPosition=new T.Vector3();
+ function placeAlarmMarkers(){
+  camera.updateMatrixWorld();
+  const height=Math.max(1,host.clientHeight),pixels=alarmTiles.length>48?15:22;
+  // Local camera coordinates keep the tip on its target as the user orbits.
+  for(let i=0;i<alarmTiles.length;i++){
+   const t=alarmTiles[i],sprite=labels.get(t.ID);
+   const v=arrowPosition.set(centerX(t),sprite?sprite.position.y:alarmTops.get(t.ID),centerZ(t)).applyMatrix4(camera.matrixWorldInverse);
+   const perPixel=Math.max(camera.near,-v.z)*2/(height*camera.projectionMatrix.elements[5]);
+   v.y+=(sprite?.visible?sprite.scale.y*.5:0)+perPixel*2;
+   v.applyMatrix4(camera.matrixWorld);
+   arrowTransform.compose(v,camera.quaternion,arrowScale.setScalar(perPixel*pixels));
+   alarmMesh.setMatrixAt(i,arrowTransform)
+  }
+  alarmMesh.instanceMatrix.needsUpdate=true;alarmMesh.boundingSphere=null
+ }
 const stateColors={normal:'#8ac9ae',alarm:'#f47364',offline:'#82919a',stale:'#edbe73',unconnected:'#9aa6ab',unconfigured:'#637781',unconfirmed:'#82919a'};
 const stateTexts={normal:'模拟在线',alarm:'模拟告警',offline:'模拟离线',stale:'模拟陈旧',unconnected:'未接入',unconfigured:'未组态',unconfirmed:'数据待确认'};
-function tagText(tag){if(!tag||!tag.Label&&tag.Value==null)return '';const v=tag.Value==null?'—':(Math.round(tag.Value*100)/100)+(tag.Unit?' '+tag.Unit:'');return (tag.Label?tag.Label+' ':'')+v}
+function tagText(tag){
+ if(!tag)return '';
+ const name=tag.Label?tag.Label+' ':'';
+ if(tag.Quality==='invalid')return name+'待校验';
+ if(tag.Value==null)return name+(tag.Expected?'缺数 '+tag.Count+'/'+tag.Expected:'—');
+ return name+tag.Value+(tag.Unit?' '+tag.Unit:'')
+}
 function paintLabel(c,name,state,tag){const g=c.getContext('2d');g.clearRect(0,0,256,96);const tt=tagText(tag);
  if(visit){g.fillStyle='#f8faf5f5';g.beginPath();g.roundRect(2,3,252,58,9);g.fill();g.strokeStyle='#788a7c';g.lineWidth=2;g.stroke();g.fillStyle='#263c32';g.font='600 33px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,128,32,232);return}const bh=tt?84:48,by=tt?6:24;g.fillStyle='#14232be6';g.beginPath();g.roundRect(18,by,220,bh,8);g.fill();g.strokeStyle=tt?'#57c7d488':'#ffffff33';g.lineWidth=1;g.stroke();g.fillStyle=stateColors[state]||'#637781';g.beginPath();g.arc(40,by+24,7,0,7);g.fill();g.fillStyle='#f0f4f5';g.font='600 24px Microsoft YaHei,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(name,140,by+25,180);if(tt){g.fillStyle='#8fe3ee';g.font='600 23px Microsoft YaHei,sans-serif';g.fillText(tt,128,by+62,216)}}
-function setStates(map){if(dead||lost||visit)return;let changed=false;for(const t of ts){const sprite=labels.get(t.ID);if(!sprite)continue;const state=map.get(t.ID)?.State||'unconfigured';const tag=map.get(t.ID)?.Tag,sig=state+'|'+tagText(tag);if(lastStates.get(t.ID)!==sig){lastStates.set(t.ID,sig);paintLabel(sprite.material.map.image,t.Name,state,tag);sprite.material.map.needsUpdate=true;changed=true}let arrow=arrows.get(t.ID);if(state==='alarm'&&!arrow){const size=Math.max(.3,Math.min(3,sprite.scale.x*.22));arrow=new T.Mesh(new T.ConeGeometry(size*.4,size,10),new T.MeshBasicMaterial({color:0xff4c43,depthTest:false}));arrow.rotation.z=Math.PI;arrow.renderOrder=10;scene.add(arrow);arrows.set(t.ID,arrow);changed=true}if(arrow){const py=sprite.position.y+sprite.scale.x*.3;if(arrow.position.y!==py||arrow.visible!==(state==='alarm'&&(!screenLabelOptIn||screenMode)))changed=true;arrow.position.set(sprite.position.x,py,sprite.position.z);arrow.visible=state==='alarm'&&(!screenLabelOptIn||screenMode)}}host.dataset.alarmIndicators=String([...arrows.values()].filter(a=>a.visible).length);if(changed)schedule()}
+function setStates(map){
+ if(dead||lost||visit)return;
+ let changed=false;
+ for(const t of ts){
+  const row=map.get(t.ID),state=row?.State||'unconfigured',tag=row?.Tag,sig=state+'|'+tagText(tag);
+  if(lastStates.get(t.ID)===sig)continue;
+  lastStates.set(t.ID,sig);changed=true;
+  const sprite=labels.get(t.ID);
+  if(sprite){paintLabel(sprite.material.map.image,t.Name,state,tag);sprite.material.map.needsUpdate=true}
+ }
+ if(changed||!host.dataset.alarmIndicators){refreshAlarms();schedule()}
+}
 function publishScreenLabels(){host.dataset.renderVisibleLabels=String([...labels.values()].filter(o=>o.visible).length);if(screenLabelOptIn)host.dataset.renderScreenMode=String(screenMode)}
-function setScreenMode(value){if(dead||lost||!screenLabelOptIn)return false;const next=value===true;if(next===screenMode){publishScreenLabels();return true}screenMode=next;for(const sprite of labels.values())sprite.visible=screenMode;for(const [id,arrow] of arrows)arrow.visible=screenMode&&String(lastStates.get(id)||'').startsWith('alarm|');host.dataset.alarmIndicators=String([...arrows.values()].filter(a=>a.visible).length);publishScreenLabels();resize();const target=ts[0]?.ID;if(target)focusTile(target);else schedule();return true}
+function setScreenMode(value){if(dead||lost||!screenLabelOptIn)return false;const next=value===true;if(next===screenMode){publishScreenLabels();return true}screenMode=next;for(const sprite of labels.values())sprite.visible=screenMode;refreshAlarms();publishScreenLabels();resize();const target=ts[0]?.ID;if(target)focusTile(target);else schedule();return true}
 function label(t,h){
  const c=document.createElement('canvas');c.width=256;c.height=96;paintLabel(c,t.Name,'unconfigured',t.DataTag?{Label:t.DataTag.Label,Unit:t.DataTag.Unit,Value:null}:null);
  const texture=new T.CanvasTexture(c);texture.colorSpace=T.SRGBColorSpace;const sprite=new T.Sprite(new T.SpriteMaterial({map:texture,depthTest:false}));const width=panorama?Math.max(unit*.6,Math.min(t.W*unit*.68,Math.max(unit*1.6,t.Flat?9:13))):Math.max(unit*.6,Math.min(t.W*unit*.8,unit*2.1));const tagWidth=visit?width*1.18:width;sprite.scale.set(tagWidth,tagWidth*96/256,1);sprite.position.set(centerX(t),h+width/6,centerZ(t));sprite.renderOrder=9;sprite.visible=!screenLabelOptIn||screenMode;scene.add(sprite);if(!detailView)mark(sprite,t);labels.set(t.ID,sprite)
@@ -553,9 +631,9 @@ publishPriority();
       const k=Math.min(t.W*unit*.92/Math.max(sz.x,.001),t.D*unit*.92/Math.max(sz.z,.001),(page==='factory'?Math.max(3,Math.min(t.W,t.D)*unit*1.2):Math.max(2,Math.min(t.W,t.D)*unit*1.6))/Math.max(sz.y,.001));const rawFactor=(t.NativeModel?1:t.Model==='builtin:officebuilding'?Math.min(1,t.W*unit/Math.max(sz.x,.001),t.D*unit/Math.max(sz.z,.001)):k)*(t.ModelScale||1),factor=occupation(t)>0?Math.min(rawFactor,occupation(t)/Math.max(.001,sz.y)):rawFactor;group.scale.setScalar(factor);group.position.set(centerX(t)-ct.x*factor,-box.min.y*factor+visualY(t),centerZ(t)-ct.z*factor);renderedHeight=sz.y*factor+visualY(t);
     }
     if(selectedTexture||t.CustomMaterial){const modelTexture=selectedTexture?uvTexture(t.Texture,selectedTexture,'gltf'):null;recordObjectTexture(t,modelTexture,applyTexture(group,t,modelTexture,true))}
-    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);noteSpatial(t,group);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);if(arrows.has(t.ID)){const arrow=arrows.get(t.ID),label=labels.get(t.ID);arrow.position.y=label.position.y+label.scale.x*.3}loaded++;if(boundaryFitError!==null){boundaryCustomLoaded++;boundaryFitMaxError=Math.max(boundaryFitMaxError,boundaryFitError);publishBoundaryCounts()}loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
+    if(visit){let shadowMeshes=0;group.traverse(o=>{if(o.isMesh){o.receiveShadow=true;if(loaded<12&&shadowMeshes++<80)o.castShadow=true}});r.shadowMap.needsUpdate=true}scene.add(group);scene.remove(p);p.geometry?.dispose();p.material?.dispose();const ix=clickable.indexOf(p);if(ix>=0)clickable.splice(ix,1);mark(group,t);noteSpatial(t,group);if(detailView)setupParts(group);if(labels.has(t.ID))labels.get(t.ID).position.y=Math.max(labels.get(t.ID).position.y,renderedHeight+labels.get(t.ID).scale.x/5);alarmTops.set(t.ID,renderedHeight);if(alarmMesh&&lastStates.get(t.ID)?.startsWith('alarm|'))refreshAlarms();loaded++;if(boundaryFitError!==null){boundaryCustomLoaded++;boundaryFitMaxError=Math.max(boundaryFitMaxError,boundaryFitError);publishBoundaryCounts()}loadedOrder.push(t.ID);setModelState(t.ID,'loaded');publishLoadCounters();maxModelHeight=Math.max(maxModelHeight,renderedHeight);if(selectedID===t.ID)selectTile(t.ID);if(focusedID===t.ID)focusTile(t.ID);schedule()
   }catch{failed++;setModelState(t.ID,'asset_budget_or_invalid')}}else{setModelState(t.ID,'no_model')}
- }if(!dead&&!lost){queueMicrotask(()=>{if(!dead&&!lost)finishPartUnavailable()});publishLoadCounters();publishPriority();host.dataset.renderMode=(skipped||failed||(!assetPreview&&labels.size<labelTargets))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<labelTargets?' · 标签 '+labels.size+'/'+labelTargets+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(floorLevel)status.textContent+=' · '+floorLevel.Name+' · 标高 '+floorDatum+' m · 楼板/剖面示意';if(schematicStoreys)status.textContent+=' · 多楼层体块示意';if(ts.some(t=>officeExterior(t)&&floorSpecs(t).length))status.textContent+=' · 行政楼外观保留三层模型，设计楼层与模型高度可能不一致';if(bm&&host.dataset.renderBaseMap==='unavailable')status.textContent+=' · 底图暂不可显示，请核对资产或预览预算';if(host.dataset.renderGroundTextureStatus==='unavailable')status.textContent+=' · 地坪贴图暂不可显示';if(objectTextureUnsupported.size)status.textContent+=' · '+objectTextureUnsupported.size+' 项选定贴图未应用（专用部件、缺少UV或资源不可用）';if(raisedSupports)status.textContent+=' · 架空支腿示意，未进行结构校核'+(raisedSupportRoadConflicts?'（'+raisedSupportRoadConflicts+' 个设计支腿可能占道，请核对）':'');if((panorama||explicitSpatial)&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){queueMicrotask(()=>{if(!dead&&!lost)finishPartUnavailable()});host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
+ }if(!dead&&!lost){queueMicrotask(()=>{if(!dead&&!lost)finishPartUnavailable()});publishLoadCounters();publishPriority();host.dataset.renderMode=(partialLinks||skipped||failed||(!assetPreview&&labels.size<labelTargets))?'degraded':'ready';status.textContent='空间模型 · '+ts.length+' 个对象 / '+loaded+' 个 GLB'+(partialLinks?' · 连线 '+linkCount+'/'+relevantLinks.length+'（部分未绘制）':'')+(failed?' · '+failed+' 项使用占位或默认材质':'')+(skipped?' · '+skipped+' 个模型超预览预算（显示占位）':'')+(!assetPreview&&labels.size<labelTargets?' · 标签 '+labels.size+'/'+labelTargets+'（可用目录选择）':'')+(assetPreview?' · 已生成模型预览 / 拖动旋转':panorama?(isFactory?' · 单击建筑进入车间'+(!options.groundTexture||options.groundTexture==='builtin:concrete048-color'?' · 道路为布局示意':''):' · 单击设备查看详情 / 开放屋顶示意'):' · 拖动旋转 / 单击选择 / 双击对象'+(page==='factory'?'进入车间':'查看属性'));if(visit)status.textContent=host.dataset.renderMode==='degraded'?'部分模型以示意形状展示，仍可查看导览。':isFactory?'点击建筑，探索车间':'点击设备，查看用途';if(floorLevel)status.textContent+=' · '+floorLevel.Name+' · 标高 '+floorDatum+' m · 楼板/剖面示意';if(schematicStoreys)status.textContent+=' · 多楼层体块示意';if(ts.some(t=>officeExterior(t)&&floorSpecs(t).length))status.textContent+=' · 行政楼外观保留三层模型，设计楼层与模型高度可能不一致';if(bm&&host.dataset.renderBaseMap==='unavailable')status.textContent+=' · 底图暂不可显示，请核对资产或预览预算';if(host.dataset.renderGroundTextureStatus==='unavailable')status.textContent+=' · 地坪贴图暂不可显示';if(objectTextureUnsupported.size)status.textContent+=' · '+objectTextureUnsupported.size+' 项选定贴图未应用（专用部件、缺少UV或资源不可用）';if(raisedSupports)status.textContent+=' · 架空支腿示意，未进行结构校核'+(raisedSupportRoadConflicts?'（'+raisedSupportRoadConflicts+' 个设计支腿可能占道，请核对）':'');if((panorama||explicitSpatial)&&!interacted)fit();schedule()}})().catch(()=>{if(!dead&&!lost){queueMicrotask(()=>{if(!dead&&!lost)finishPartUnavailable()});host.dataset.renderMode='degraded';status.textContent='部分资产加载失败，目录仍可查看'}});
  let partRows=[],partByName=new Map(),partByNode=new Map(),partMoves=[],partMoveByNode=new Map(),partInfo={status:detailView?'loading':'ready',canExplode:false,explodableCount:0,ambiguous:[],mode:'unavailable'},partHelper=null,alarmHelpers=[],partSelected='',partAlarmNames=[],alarmSignature=null;
  function publishPartInfo(){host.dataset.renderPartCount=String(partRows.length);host.dataset.renderExplodableCount=String(partInfo.explodableCount);host.dataset.renderPartMode=partInfo.mode;host.dataset.renderPartStatus=partInfo.status;host.dataset.renderAmbiguousPartCount=String(partInfo.ambiguous.length);options.onParts?.(partRows.map(p=>p.name),{...partInfo,ambiguous:[...partInfo.ambiguous]})}
  function finishPartUnavailable(){if(detailView&&partInfo.status==='loading'){partInfo={...partInfo,status:'failed'};publishPartInfo()}}
@@ -568,12 +646,17 @@ publishPriority();
  let start=null,rightStart=null,highlight=null,selectedID=null,focusedID=null;const pointers=new Set();
  function selectTile(id){selectedID=id;if(id)prioritize(id);if(highlight){scene.remove(highlight);highlight.geometry.dispose();highlight.material.dispose();highlight=null}const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(body&&!visit&&!detailView){highlight=new T.BoxHelper(body,0x83d8ce);scene.add(highlight)}schedule()}
  function focusTile(id){if(dead||lost)return false;const body=clickable.find(a=>a.userData.studioTile===id&&!a.isSprite);if(!body)return false;selectTile(id);focusedID=id;interacted=true;if(dashboardMode&&dashboardFit(id))return true;body.updateMatrixWorld(true);const box=new T.Box3().setFromObject(body),size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3());if(!Number.isFinite(size.x+size.y+size.z))return false;const sprite=screenLabelOptIn&&screenMode?labels.get(id):null,minY=explicitSpatial?box.min.y:0,spanX=Math.max(size.x*1.20,1,sprite?sprite.scale.x+2*Math.abs(sprite.position.x-center.x):0),spanZ=Math.max(size.z*1.20,1,sprite?sprite.scale.x+2*Math.abs(sprite.position.z-center.z):0),h=Math.max(explicitSpatial?Math.max(size.y*1.25,1):Math.max(box.max.y*1.10,size.y*1.25,1),sprite?(sprite.position.y+sprite.scale.y*.65-minY)*1.08:0);ctrl.target.copy(panoramaFrame(T,camera,spanX,spanZ,center.x,center.z,h,false,minY));if(visit){camera.near=Math.max(.08,camera.position.distanceTo(ctrl.target)/70);camera.updateProjectionMatrix()}ctrl.update();schedule();return true}
- function hitTest(e){if(dead||lost)return {};const b=r.domElement.getBoundingClientRect(),p=new T.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),ray=new T.Raycaster();ray.setFromCamera(p,camera);const hit=ray.intersectObjects(detailView?clickable.filter(o=>!o.isSprite):clickable,true)[0];let o=hit?.object;while(o&&!o.userData.studioTile)o=o.parent;const t=ts.find(t=>t.ID===o?.userData.studioTile);return {t,hit}}function pick(e,open){const {t,hit}=hitTest(e);if(!t)return;if(detailView){let n=hit.object,nearest=null,branch=null;while(n){if(!nearest)nearest=partByNode.get(n)||null;if(!branch)branch=partMoveByNode.get(n)||null;n=n.parent}const part=branch||nearest;selectPart(part?.name||'');options.onPartSelect?.(part?.name||'');return}selectTile(t.ID);options.onSelect(t,open);schedule()}
+ function hitTest(e){if(dead||lost)return {};const b=r.domElement.getBoundingClientRect(),p=new T.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),ray=new T.Raycaster();ray.setFromCamera(p,camera);
+ if(!detailView&&alarmMesh?.visible){
+  const hit=ray.intersectObject(alarmMesh,false)[0];
+  if(hit&&alarmTiles[hit.instanceId])return {t:alarmTiles[hit.instanceId],hit}
+ }
+ const hit=ray.intersectObjects(detailView?clickable.filter(o=>!o.isSprite):clickable,true)[0];let o=hit?.object;while(o&&!o.userData.studioTile)o=o.parent;const t=ts.find(t=>t.ID===o?.userData.studioTile);return {t,hit}}function pick(e,open){const {t,hit}=hitTest(e);if(!t)return;if(detailView){let n=hit.object,nearest=null,branch=null;while(n){if(!nearest)nearest=partByNode.get(n)||null;if(!branch)branch=partMoveByNode.get(n)||null;n=n.parent}const part=branch||nearest;selectPart(part?.name||'');options.onPartSelect?.(part?.name||'');return}selectTile(t.ID);options.onSelect(t,open);schedule()}
  r.domElement.style.cursor='grab';r.domElement.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);if(pointers.size>1&&start)start.moved=true;else if(e.button===0)start={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};if(options.onContextMenu&&e.button===2)rightStart={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false};r.domElement.style.cursor='grabbing'});
  r.domElement.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start.moved=true;if(rightStart&&Math.hypot(e.clientX-rightStart.x,e.clientY-rightStart.y)>6)rightStart.moved=true});r.domElement.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);start=null;rightStart=null;r.domElement.style.cursor='grab'});r.domElement.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);r.domElement.style.cursor='grab';if(rightStart?.id===e.pointerId){const q=rightStart;rightStart=null;if(!q.moved&&Math.hypot(e.clientX-q.x,e.clientY-q.y)<=6)options.onContextMenu(hitTest(e).t||null,e.clientX,e.clientY)}});r.domElement.addEventListener('contextmenu',e=>e.preventDefault(),{capture:true});
  r.domElement.addEventListener('click',e=>{if(start&&!start.moved&&Math.hypot(e.clientX-start.x,e.clientY-start.y)<6){pick(e,false)}start=null});if(!panorama)r.domElement.addEventListener('dblclick',e=>pick(e,true));
  resize();fit();preparePriorityLabels();status.textContent=visit?'正在准备空间模型…':'模型按序加载 · 设计数据，不代表真实运行状态';
- return{fit,setStates,setScreenMode,setDashboardFrame,setDashboardTheme,selectTile,focusTile,prioritize,explode,selectPart,setPartAlarms,parts(){return partRows.map(p=>p.name)},partInfo(){return{...partInfo,ambiguous:[...partInfo.ambiguous]}},dimensions(id){return dimensions.get(id)?.slice()||null},toggleShell(){shell.visible=!shell.visible;schedule();return shell.visible},zoom(f){focusedID=null;interacted=true;camera.position.sub(ctrl.target).multiplyScalar(f).add(ctrl.target);ctrl.update();schedule()},dispose(){if(dead)return;dead=true;ac.abort();cancelAnimationFrame(raf);ro.disconnect();document.removeEventListener('visibilitychange',schedule);ctrl.dispose();r.domElement.removeEventListener('webglcontextlost',contextLost);r.domElement.removeEventListener('webglcontextrestored',contextRestored);disposeObject(scene);for(const p of modelCache.values())p.then(o=>{disposeObject(o)}).catch(()=>{});for(const p of textureCache.values())p.then(t=>t?.dispose()).catch(()=>{});materials.forEach(m=>m.dispose());r.dispose();r.forceContextLoss?.();host.replaceChildren();if(dashboardMode){host.style.backgroundColor='';host.style.backgroundImage='';host.style.backgroundSize=''}modelCache.clear();textureCache.clear();textureViews.forEach(t=>t.dispose());textureViews.clear()}}
+ return{fit,setStates,setScreenMode,setDashboardFrame,setDashboardTheme,selectTile,focusTile,prioritize,explode,selectPart,setPartAlarms,parts(){return partRows.map(p=>p.name)},partInfo(){return{...partInfo,ambiguous:[...partInfo.ambiguous]}},dimensions(id){return dimensions.get(id)?.slice()||null},toggleShell(){shell.visible=!shell.visible;schedule();return shell.visible},zoom(f){focusedID=null;interacted=true;camera.position.sub(ctrl.target).multiplyScalar(f).add(ctrl.target);ctrl.update();schedule()},dispose(){if(dead)return;dead=true;ac.abort();cancelAnimationFrame(raf);ro.disconnect();document.removeEventListener('visibilitychange',schedule);ctrl.dispose();r.domElement.removeEventListener('webglcontextlost',contextLost);r.domElement.removeEventListener('webglcontextrestored',contextRestored);alarmMesh?.dispose?.();disposeObject(scene);for(const p of modelCache.values())p.then(o=>{disposeObject(o)}).catch(()=>{});for(const p of textureCache.values())p.then(t=>t?.dispose()).catch(()=>{});materials.forEach(m=>m.dispose());r.dispose();r.forceContextLoss?.();host.replaceChildren();if(dashboardMode){host.style.backgroundColor='';host.style.backgroundImage='';host.style.backgroundSize=''}modelCache.clear();textureCache.clear();textureViews.forEach(t=>t.dispose());textureViews.clear()}}
 }
 // Independent thumbnails never create a map preview, animation loop, or multiple
 // WebGL contexts. A bounded serial queue shares one short-lived offscreen canvas.

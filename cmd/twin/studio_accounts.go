@@ -41,7 +41,6 @@ type studioAccountSession struct {
 	Expires time.Time
 	Ctx     context.Context
 	Cancel  context.CancelFunc
-	AI      *studioAI // Render only, private to the authenticated session digest.
 }
 type studioAccountContextKey struct{}
 type studioAccountGuardKey struct{}
@@ -156,24 +155,19 @@ func studioAccountWho(r *http.Request) (studioAccountIdentity, bool) {
 	return a, ok && studioAccountActive(r)
 }
 func studioRecovery(r *http.Request) bool {
-	return !isRender() && adminToken() != "" && match(extractToken(r), adminToken())
+	return adminToken() != "" && match(extractToken(r), adminToken())
 }
 func studioNamedOrRecovery(r *http.Request) bool {
 	_, personal := studioAccountWho(r)
-	return adminToken() != "" && (personal || studioRecovery(r))
+	if adminToken() == "" {
+		// The local development mode already permits anonymous writes through the
+		// loopback boundary. Keep AI and scene composition consistent with that
+		// mode, while refusing the same shortcut for Render or any remote client.
+		return !isRender() && studioDirectLoopback(r)
+	}
+	return personal || studioRecovery(r)
 }
 func studioApprovedAccountTransport(r *http.Request) bool {
-	if isRender() {
-		if renderDemoAccountGate == "" {
-			return false
-		}
-		if studioDirectLoopback(r) || r.TLS != nil {
-			return true
-		}
-		// Render terminates TLS on the approved public hostname; never infer TLS from an arbitrary Host.
-		host, _, ok := studioAuthority(r.Host, "https")
-		return ok && host == "yogurt-factory-twin.onrender.com" && len(r.Header.Values("X-Forwarded-Proto")) == 1 && r.Header.Get("X-Forwarded-Proto") == "https"
-	}
 	if studioDirectLoopback(r) || r.TLS != nil {
 		return true
 	}
@@ -243,7 +237,7 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 	w.Header().Set("Cache-Control", "no-store")
 	if p == "account/session" && r.Method == http.MethodGet {
 		who, personal := studioAccountWho(r)
-		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r), "PublicDemo": isRender(), "DemoEditingEnabled": isRender() && renderDemoAccountGate != "", "SharedDemoCredentials": isRender() && renderDemoShared && renderDemoAccountGate != ""})
+		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r)})
 		return
 	}
 	if adminToken() == "" {
@@ -451,7 +445,7 @@ func (s *Server) studioAccountLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	salt, es := hex.DecodeString(saltHex)
 	expected, eh := hex.DecodeString(hashHex)
-	valid := e == nil && es == nil && eh == nil && len(salt) == 16 && len(expected) == 32 && (!isRender() || req.Username == "admin")
+	valid := e == nil && es == nil && eh == nil && len(salt) == 16 && len(expected) == 32
 	if !valid {
 		salt = make([]byte, 16)
 		expected = make([]byte, 32)
@@ -643,10 +637,6 @@ func (s *Server) studioCreationRoute(w http.ResponseWriter, r *http.Request, p s
 }
 
 func studioRequireRecoveryForExistingAccounts(q studioSchemaQuery) error {
-	// Render always uses a separate teaching database; without the private environment it stays read-only, even after a previous account seed.
-	if isRender() {
-		return nil
-	}
 	if adminToken() != "" {
 		return nil
 	}

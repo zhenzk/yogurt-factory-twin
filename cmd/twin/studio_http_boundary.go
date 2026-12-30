@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // API boundary precedes every business/admin/visit/legacy handler. No-token
@@ -94,22 +93,6 @@ func studioSameBrowserOrigin(r *http.Request) bool {
 	return ok && valid && u.Scheme == scheme && oh == rh && op == rp
 }
 func studioHTTPBoundary(r *http.Request) *authErr {
-	if isRender() {
-		p := r.URL.Path
-		if renderDemoShared {
-			if strings.HasPrefix(p, "/api/studio/portable") || (p == "/api/studio/assets" && r.Method != http.MethodGet && r.Method != http.MethodHead) {
-				return &authErr{403, "共享演示不允许上传模型或导入导出项目包，请使用本机独立实例", "demo_upload_disabled"}
-			}
-			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions && p != "/api/studio/account/logout" {
-				if _, ok := studioAccountWho(r); ok && !renderDemoAllowWrite(time.Now()) {
-					return &authErr{429, "共享演示写入频率达到上限，请一分钟后重试", "demo_write_limit"}
-				}
-			}
-		}
-		if strings.HasPrefix(p, "/api/studio/release-archive/") || (!strings.HasPrefix(p, "/api/studio/") && r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions) {
-			return &authErr{403, "公开演示不启用私有实例归档或旧数据写入", "demo_feature_disabled"}
-		}
-	}
 	if adminToken() == "" && !isRender() && !studioDirectLoopback(r) {
 		return &authErr{403, "无管理口令仅允许本机直连，禁止异常Host或反代；内网/反代请配置管理口令", "local_host_required"}
 	}
