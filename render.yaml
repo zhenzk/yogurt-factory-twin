@@ -7,7 +7,7 @@ services:
     name: yogurt-factory-twin
     runtime: go
     plan: free
-    buildCommand: "sh tools/build-dwg2dxf.sh; for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && GOTOOLCHAIN=auto go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
+    buildCommand: "cat tools/dwg2dxf.gz.b64.* | base64 -d | gunzip > dwg2dxf && chmod +x dwg2dxf; for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && GOTOOLCHAIN=auto go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
     startCommand: "./twin --host 0.0.0.0"
     healthCheckPath: /api/health
     envVars:
