@@ -118,6 +118,8 @@ func studioHTTPBoundary(r *http.Request) *authErr {
 	switch path {
 	case "/api/studio/assets":
 		valid = kind == "application/octet-stream" || kind == "model/gltf-binary" || kind == "image/png" || kind == "image/jpeg"
+	case "/api/studio/drawing/parse":
+		valid = kind == "multipart/form-data"
 	case "/api/studio/portable/import", "/api/studio/portable/preflight":
 		valid = kind == "application/zip" || kind == "application/octet-stream"
 	case "/api/bindings/import":

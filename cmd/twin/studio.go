@@ -428,6 +428,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(p, "dashboard-ai/"):
 		s.studioDashboardAIRoute(w, r, p)
 		return
+	case strings.HasPrefix(p, "drawing/"):
+		s.studioDrawingRoute(w, r, p)
+		return
 	case strings.HasPrefix(p, "scene-ai/"):
 		s.studioSceneAIRoute(w, r, p)
 		return
