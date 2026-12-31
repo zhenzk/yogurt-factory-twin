@@ -1,7 +1,7 @@
 # Render 部署说明
 
 ## 现状
-部署包已准备好（`render.yaml` + `server.py` 支持 `PORT`/`HOST`/`TWIN_DB` 环境变量），
+部署包已准备好（`render.yaml` 使用 Go 单二进制 `cmd/twin`，支持 `PORT`/`HOST`/`TWIN_DB` 环境变量），
 但**尚未真正上线**：Render 需要账号登录并连接 GitHub 仓库，这一步必须账号本人操作，
 助手没有 Render 账号凭据，不能代登。
 
@@ -10,9 +10,9 @@
 2. 打开 https://render.com 登录（可用 GitHub 账号）。
 3. New → Blueprint → 选择该仓库 → Apply。Render 读取 `render.yaml` 自动建服务。
    - 若仓库根目录不是本目录，Blueprint 的 rootDir 需指向本目录；或改用 New → Web Service 手动填：
-     - Runtime: Python 3
-     - Build Command: `python3 -m py_compile server.py`
-     - Start Command: `python3 server.py --host 0.0.0.0`
+     - Runtime: Go
+     - Build Command: `for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d "$f" > "${f%.b64}"; done && go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin`
+     - Start Command: `./twin --host 0.0.0.0`
      - Health Check Path: `/api/health`
 4. 等部署完成，打开分配的 `https://yogurt-factory-twin.onrender.com/index.html`。
 

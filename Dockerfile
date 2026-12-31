@@ -13,7 +13,7 @@ WORKDIR /app
 COPY --from=build /twin /app/twin
 COPY --from=build /studio-blender-mcp /app/studio-blender-mcp
 COPY . /app
-RUN rm -rf /app/cmd /app/internal /app/python /app/app /app/server.py /app/go.mod /app/go.sum \
+RUN rm -rf /app/cmd /app/internal /app/go.mod /app/go.sum \
     && mkdir -p /app/data && adduser -D app && chown -R app /app
 USER app
 EXPOSE 8080

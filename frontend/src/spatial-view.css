@@ -11,6 +11,7 @@
 .spatial-pure-actions{display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;opacity:0}
 .spatial-pure-controls:hover .spatial-pure-actions,.spatial-pure-controls:focus-within .spatial-pure-actions,.spatial-pure-controls.is-open .spatial-pure-actions{pointer-events:auto;opacity:1}
 .spatial-pure-sample{position:fixed;bottom:9px;right:12px;padding:2px 7px;font-size:11px;line-height:1.5;background:#172c35b0;color:#f3e2b9;border-radius:4px;pointer-events:none;z-index:3}
+.spatial-pure-motion{position:fixed;bottom:9px;left:12px;padding:3px 8px;font-size:11px;line-height:1.5;background:#172c35d9;color:#b8f0d0;border:1px solid #83d8ae66;border-radius:4px;pointer-events:none;z-index:3}
 .spatial-pure-detail{position:fixed;right:12px;top:12px;z-index:5;width:min(348px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:#fffffff5;padding:12px;border-radius:8px;box-shadow:0 6px 24px #10263750}
 .spatial-pure-detail-head,.spatial-pure-reading-list>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .spatial-pure-reading-list>div{padding:8px 0;border-bottom:1px solid #e9edf1}.spatial-pure-reading-list strong{flex-shrink:0}

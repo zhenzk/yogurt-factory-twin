@@ -1,7 +1,9 @@
 # Render 上线前多轮验收报告（2026-12-23）
 
-本地模拟 Render 环境验收：`RENDER=true PORT=18080 HOST=0.0.0.0 TWIN_DB=<临时库> python3 server.py`
-（全新空库，验证种子导入与 Render 注入变量）。真实 Render 尚未上线，卡点见 RENDER_DEPLOY.md。
+本报告记录 2026-12-23 的历史 Python 版本验收，原命令为
+`RENDER=true PORT=18080 HOST=0.0.0.0 TWIN_DB=<临时库> python3 server.py`。
+旧 Python 服务已从当前工程删除。当前验收请使用 Go 单二进制
+`./twin --host 0.0.0.0 --port 18080 --db <临时库>`，真实 Render 尚未上线，卡点见 RENDER_DEPLOY.md。
 
 ## 第 1 轮 功能
 - /api/health ok，bindings=143；数据源种子在 Render 环境自动 mock 明示
