@@ -2,7 +2,7 @@
 package main
 
 func init() {
-	studioStaticFiles["/ui/chunk-BTKHHq3x.js"] = true
+	studioStaticFiles["/ui/chunk-C_jkSAzy.js"] = true
 	studioStaticFiles["/ui/chunk-CiEtR_pk.js"] = true
 	studioStaticFiles["/ui/chunk-D16JVlOa.js"] = true
 	studioStaticFiles["/ui/chunk-Dirdmq2f.js"] = true
@@ -11,7 +11,7 @@ func init() {
 	studioStaticFiles["/ui/chunk-mzS8ludD.js"] = true
 	studioStaticFiles["/ui/dashboard-view-DwFELgey.css"] = true
 	studioStaticFiles["/ui/entry-editor-Dv91FdCU.css"] = true
-	studioStaticFiles["/ui/platform-reahUxS_.js"] = true
+	studioStaticFiles["/ui/platform-BfQ8_lzg.js"] = true
 	studioStaticFiles["/ui/platform-vsoD3S3s.css"] = true
 	studioStaticFiles["/ui/shared-ItYkLEBl.css"] = true
 	studioStaticFiles["/ui/spatial-scene-JFC03oJ0.css"] = true
