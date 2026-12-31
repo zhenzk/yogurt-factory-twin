@@ -663,7 +663,7 @@ func convertDWG(data []byte) ([]byte, error) {
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("DWG 转换失败：%s", strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("DWG 转换失败（%v）：%s", err, strings.TrimSpace(stderr.String()))
 	}
 	return os.ReadFile(out)
 }
