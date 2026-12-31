@@ -20,6 +20,11 @@ var studioExampleJSON []byte
 func (s *Server) seedStudioDemo() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
+	if s.studioDemo {
+		if e := s.ensureStudioDemoAdmin(); e != nil {
+			return e
+		}
+	}
 	var exists int
 	e := s.db.QueryRow("SELECT 1 FROM studio_factories WHERE id=?", studioExampleID).Scan(&exists)
 	if e == nil {

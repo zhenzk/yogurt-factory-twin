@@ -25,6 +25,37 @@ const studioAccountMaxTotal = 20
 const studioAccountIterations = 600000
 const studioAccountCookie = "studio_maintenance_session"
 const studioAccountTTL = 12 * time.Hour
+
+// Demo-only built-in maintenance account, chosen by the owner for the public
+// teaching instance. Seeded on every demo startup; production never seeds it.
+const studioDemoAdminUsername = "admin"
+const studioDemoAdminPassword = "admin123"
+
+func studioDemoMode() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("TWIN_STUDIO_MODE")), "demo")
+}
+
+// ensureStudioDemoAdmin idempotently creates/resets the demo admin account.
+// Caller must hold writeMu (seed path) or be in single-threaded startup.
+func (s *Server) ensureStudioDemoAdmin() error {
+	salt, hash, e := studioNewAccountHash(studioDemoAdminPassword)
+	if e != nil {
+		return e
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	_, e = s.db.Exec("INSERT INTO studio_accounts VALUES(?,?,?,?,1,?,?) ON CONFLICT(username) DO UPDATE SET display_name=excluded.display_name,salt=excluded.salt,password_hash=excluded.password_hash,enabled=1,updated_at=excluded.updated_at",
+		studioDemoAdminUsername, "管理员", salt, hash, now, now)
+	return e
+}
+
+func studioAccountManager(r *http.Request) bool {
+	if studioRecovery(r) {
+		return true
+	}
+	who, personal := studioAccountWho(r)
+	return personal && who.Username == studioDemoAdminUsername
+}
+
 const studioAccountLoginLimit = 6
 
 var studioSchemaAccounts = studioSchemaTable{"studio_accounts", "CREATE TABLE IF NOT EXISTS studio_accounts(username TEXT PRIMARY KEY,display_name TEXT NOT NULL,salt TEXT NOT NULL,password_hash TEXT NOT NULL,enabled INTEGER NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL)", []studioSchemaColumn{
@@ -172,7 +203,7 @@ func studioApprovedAccountTransport(r *http.Request) bool {
 		return true
 	}
 	// Opt in only when an approved TLS reverse proxy sanitizes forwarded headers.
-	return adminToken() != "" && os.Getenv("TWIN_ACCOUNT_TRUST_HTTPS_PROXY") == "1" && len(r.Header.Values("X-Forwarded-Proto")) == 1 && r.Header.Get("X-Forwarded-Proto") == "https"
+	return (adminToken() != "" || studioDemoMode()) && os.Getenv("TWIN_ACCOUNT_TRUST_HTTPS_PROXY") == "1" && len(r.Header.Values("X-Forwarded-Proto")) == 1 && r.Header.Get("X-Forwarded-Proto") == "https"
 }
 func studioAccountAuthenticatedProxy(r *http.Request) bool {
 	_, ok := studioAccountWho(r)
@@ -180,7 +211,7 @@ func studioAccountAuthenticatedProxy(r *http.Request) bool {
 }
 func (s *Server) studioAccountContext(r *http.Request) (*http.Request, func()) {
 	noop := func() {}
-	if adminToken() == "" || extractToken(r) != "" || !studioApprovedAccountTransport(r) {
+	if extractToken(r) != "" || !studioApprovedAccountTransport(r) {
 		return r, noop
 	}
 	c, e := r.Cookie(studioAccountCookie)
@@ -237,10 +268,10 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 	w.Header().Set("Cache-Control", "no-store")
 	if p == "account/session" && r.Method == http.MethodGet {
 		who, personal := studioAccountWho(r)
-		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "", "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "SecureTransport": studioApprovedAccountTransport(r)})
+		writeJSON(w, 200, map[string]any{"Enabled": adminToken() != "" || studioDemoMode(), "Personal": personal, "Username": who.Username, "Name": who.Name, "Recovery": studioRecovery(r), "CanManageAccounts": studioAccountManager(r), "SecureTransport": studioApprovedAccountTransport(r)})
 		return
 	}
-	if adminToken() == "" {
+	if adminToken() == "" && !studioDemoMode() {
 		errJSON(w, 403, "先配置独立管理员恢复口令，再启用维护账号")
 		return
 	}
@@ -256,8 +287,8 @@ func (s *Server) studioAccountRoute(w http.ResponseWriter, r *http.Request, p st
 		s.studioAccountLogout(w, r)
 		return
 	}
-	if !studioRecovery(r) {
-		errJSON(w, 403, "账号管理需实例恢复口令")
+	if !studioAccountManager(r) {
+		errJSON(w, 403, "账号管理需管理员账号或实例恢复口令")
 		return
 	}
 	if p != "account/users" {
@@ -637,7 +668,7 @@ func (s *Server) studioCreationRoute(w http.ResponseWriter, r *http.Request, p s
 }
 
 func studioRequireRecoveryForExistingAccounts(q studioSchemaQuery) error {
-	if adminToken() != "" {
+	if adminToken() != "" || studioDemoMode() {
 		return nil
 	}
 	ok, e := studioSchemaHasTable(q, studioSchemaAccounts.name)
