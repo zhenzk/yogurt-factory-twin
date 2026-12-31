@@ -119,7 +119,7 @@ export function PointEditor({open,tile,demo,publicDemo,factoryOtherPoints=0,init
   stopRequests();onSave(result);
  }
  function cancel(){stopRequests();if(edit){setEdit(null);setError('');resetDiscovery();return}if(bulk){setBulk(false);setBulkSelection(new Map());setBulkGroup('');resetDiscovery();return}onCancel()}
- async function remove(p){if(await confirm({title:'移除点位绑定',message:'移除 '+p.Name+'？仅更改草稿配置，保存草稿后生效。不会改变已发布运行版本。',danger:true,confirmLabel:'确认移除'}))onSave(points.filter(x=>x.ID!==p.ID))}
+ async function remove(p){if(await confirm({title:'移除点位绑定',message:'移除 '+p.Name+'？仅更改草稿配置，自动保存后生效。不会改变已发布运行版本。',danger:true,confirmLabel:'确认移除'}))onSave(points.filter(x=>x.ID!==p.ID))}
  const currentGroup=selectedSourceGroup(),chosenGroup=bulk?bulkGroup:edit?.Group?ownGroup(edit):'';
  const groupOptions=groups.map(r=>({value:groupId(r),label:groupLabel(r)}));
  if(currentGroup&&!groups.some(r=>groupId(r)===chosenGroup))groupOptions.unshift({value:chosenGroup,label:groupLabel(currentGroup)+'（当前选择）'});
