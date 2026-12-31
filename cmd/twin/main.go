@@ -47,6 +47,8 @@ type Server struct {
 	qualityCache studioModelQualityCache
 	accountsOnce sync.Once
 	accounts     *studioAccountState
+	telemetryMu  sync.Mutex
+	telemetry    *studioTelemetryState
 }
 
 func main() {
@@ -120,6 +122,9 @@ func main() {
 	if err := s.seedStudioDemo(); err != nil {
 		log.Printf("optional teaching example unavailable; existing factory service continues: %v", err)
 	}
+	// Alarm evaluation + history sampling for published factories.
+	// TWIN_TELEMETRY_SAMPLE_SEC=0 disables the sampler.
+	s.startTelemetrySampler()
 	s.ai = newStudioAI(root)
 	// Only the private production instance may restore local encrypted settings.
 	// Render and explicit demo runs continue using memory-only state.
@@ -155,6 +160,7 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+	s.stopTelemetrySampler()
 	s.studioMQTT.close()
 	if s.ai != nil {
 		s.ai.close()

@@ -67,5 +67,9 @@ func (s *Server) studioSummary(f StudioFactory, workshop string, now time.Time) 
 		}
 		return simulateStudioSummary(f, workshop, now)
 	}
-	return studioSummaryWithSampler(f, workshop, s.productionMQTTTile)
+	// Production summary goes through the factory-aware sampler so
+	// HTTP-pushed live values (with frozen-age semantics) are reflected.
+	return studioSummaryWithSampler(f, workshop, func(t StudioTile) StudioSample {
+		return s.studioSampleForFactory(f.ID, t, now)
+	})
 }

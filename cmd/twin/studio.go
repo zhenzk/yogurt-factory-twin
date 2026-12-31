@@ -422,6 +422,9 @@ func (s *Server) studioRoute(w http.ResponseWriter, r *http.Request) {
 	case p == "mqtt" || strings.HasPrefix(p, "mqtt/"):
 		s.studioMQTTRoute(w, r, p)
 		return
+	case p == "telemetry" || strings.HasPrefix(p, "telemetry/"):
+		s.studioTelemetryRoute(w, r, p)
+		return
 	case strings.HasPrefix(p, "dashboard-check/"):
 		s.studioDashboardPointCheck(w, r, strings.TrimPrefix(p, "dashboard-check/"))
 		return

@@ -11,8 +11,10 @@ import (
 type StudioReading struct {
 	ID, Name, Unit, Source, Quality, At string
 	CollectedAt                         string `json:",omitempty"`
-	Value                               *float64
-	Alarm                               bool
+	// AgeSec is the data age for pushed live values (frozen on disconnect).
+	AgeSec *int64 `json:",omitempty"`
+	Value  *float64
+	Alarm  bool
 }
 type StudioTagValue struct {
 	Label, Unit     string

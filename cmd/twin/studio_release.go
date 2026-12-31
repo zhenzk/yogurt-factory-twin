@@ -552,7 +552,7 @@ func (s *Server) studioRuntimeRoute(w http.ResponseWriter, r *http.Request, p st
 			return
 		}
 		now := time.Now().UTC()
-		sample := s.studioSample(*tile, now)
+		sample := s.studioSampleForFactory(id, *tile, now)
 		writeJSON(w, 200, map[string]any{"Version": rel.Version, "TileID": tile.ID, "Readings": sample.Readings, "Points": runtimePointMetadataForMode(tile.Points, s.studioDemo), "State": sample.State, "At": sample.State.At, "Mode": s.studioModeName()})
 		return
 	}

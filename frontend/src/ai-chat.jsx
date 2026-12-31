@@ -39,12 +39,12 @@ export default function AIChat({contextLabel,examples=[],onSend,onUndo,canUndo,i
       {examples.map(x=><Button key={x} size="small" disabled={busy} onClick={()=>send(x)}>{x}</Button>)}
     </Space>}
     <div className="ai-chat-input">
-      <Input.TextArea id="aiChatInput" value={text} rows={2} maxLength={800}
-        placeholder="说一句，左边直接改…"
+      <Input.TextArea id="aiChatInput" value={text} rows={2} maxLength={1200}
+        placeholder="说一句，左边直接改…如：加2台发酵罐并绑点位，再把冷库报警上限改6"
         onChange={e=>setText(e.target.value)}
         onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}}/>
       <Button type="primary" id="aiChatSend" loading={busy} disabled={!text.trim()} onClick={()=>send()}>发送</Button>
     </div>
-    <Typography.Text type="secondary" className="ai-chat-note">改动自动保存到未发布布局，发布仍由你点「发布到大屏」。没填 AI Key 时用本地规则改，填了走 AI。</Typography.Text>
+    <Typography.Text type="secondary" className="ai-chat-note">改动自动保存到未发布布局，发布仍由你点「发布到大屏」。一句话可以多件事：批量加设备并编号、绑点位、复制车间/产线、改报警上下限。没填 AI Key 时用本地规则改，填了走 AI。</Typography.Text>
   </aside>;
 }

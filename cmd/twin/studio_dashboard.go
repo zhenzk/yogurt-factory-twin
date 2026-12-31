@@ -598,7 +598,7 @@ func (s *Server) sampleDashboard(f StudioFactory, version int, now time.Time) da
 	dashboardTiles(f, func(t StudioTile) {
 		out.Summary.ObjectCount++
 		out.Summary.PointCount += len(t.Points)
-		sample := s.studioSample(t, now)
+		sample := s.studioSampleForFactory(f.ID, t, now)
 		st := sample.State
 		out.Summary.AlarmCount += st.AlarmCount
 		out.Summary.ValidCount += st.ValidCount

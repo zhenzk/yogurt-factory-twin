@@ -1,0 +1,30 @@
+/* Telemetry: alarm drawer, trend mini chart, mapping wizard.
+   Flat Arco-style surfaces consistent with the existing AntD theme. */
+
+.tm-alarm-list{display:flex;flex-direction:column;gap:8px}
+.tm-alarm-row{display:flex;gap:12px;align-items:center;padding:10px 12px;background:#fff;border:1px solid #e5e6eb;border-radius:6px;cursor:pointer}
+.tm-alarm-row:hover{border-color:#94bfff;background:#f7faff}
+.tm-alarm-row.is-active{border-left:3px solid #f53f3f}
+.tm-alarm-main{flex:1;min-width:0}
+.tm-alarm-meta{color:#86909c;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+.tm-alarm-value{display:flex;flex-direction:column;align-items:flex-end;gap:2px;white-space:nowrap}
+.tm-alarm-value strong{color:#c82f35;font-size:16px}
+.tm-alarm-value span{color:#86909c;font-size:12px}
+.tm-alarm-actions{align-items:flex-end}
+
+.tm-trend-card{margin:8px 0}
+.tm-trend-controls{display:flex;flex-direction:column;gap:8px;align-items:stretch;margin-bottom:8px}
+.tm-trend-controls .ant-select{flex:1;min-width:0}
+.tm-trend-svg{display:block;width:100%;height:104px;background:#f7f8fa;border:1px solid #e5e6eb;border-radius:6px}
+.tm-trend-grid{stroke:#e5e6eb;stroke-width:1}
+.tm-trend-limit{stroke:#f53f3f;stroke-width:1;stroke-dasharray:4 3;opacity:.75}
+.tm-trend-line{fill:none;stroke:#1677ff;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.tm-trend-dot{fill:#1677ff;stroke:#fff;stroke-width:1.5}
+.tm-trend-meta{display:flex;justify-content:space-between;gap:8px;color:#86909c;font-size:12px;margin-top:6px;flex-wrap:wrap}
+.tm-trend-empty{color:#86909c;font-size:13px;padding:18px 0;text-align:center;background:#f7f8fa;border:1px solid #e5e6eb;border-radius:6px}
+
+@media(max-width:640px){
+  .tm-alarm-row{flex-wrap:wrap}
+  .tm-alarm-value{align-items:flex-start}
+  .tm-trend-controls{flex-wrap:wrap}
+}
