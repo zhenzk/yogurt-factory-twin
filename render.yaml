@@ -10,3 +10,13 @@ services:
     envVars:
       - key: TWIN_STUDIO_MODE
         value: "demo"
+      # Free-tier disk is ephemeral, so the AI key must live in env vars.
+      # sync: false = value is entered once in the Render dashboard
+      # (Environment tab) and never stored in this repo; Blueprint Sync
+      # will prompt for it. Restart/redeploy then reloads it automatically.
+      - key: TWIN_AI_API_KEY
+        sync: false
+      - key: TWIN_AI_BASE_URL
+        value: "https://api-a6api.asia/v1"
+      - key: TWIN_AI_MODEL
+        value: "gpt-6.2-sol"

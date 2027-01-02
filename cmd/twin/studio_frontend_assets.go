@@ -13,7 +13,7 @@ func init() {
 	studioStaticFiles["/ui/chunk-w3DRFj3T.js"] = true
 	studioStaticFiles["/ui/dashboard-view-DwFELgey.css"] = true
 	studioStaticFiles["/ui/entry-editor-Drj7wXT5.css"] = true
-	studioStaticFiles["/ui/platform-DwcBj7WA.js"] = true
+	studioStaticFiles["/ui/platform-CmbfAHtR.js"] = true
 	studioStaticFiles["/ui/platform-vsoD3S3s.css"] = true
 	studioStaticFiles["/ui/shared-ItYkLEBl.css"] = true
 	studioStaticFiles["/ui/spatial-scene-JFC03oJ0.css"] = true
