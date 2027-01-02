@@ -126,8 +126,10 @@ func main() {
 	// TWIN_TELEMETRY_SAMPLE_SEC=0 disables the sampler.
 	s.startTelemetrySampler()
 	s.ai = newStudioAI(root)
-	// Only the private production instance may restore local encrypted settings.
-	// Render and explicit demo runs continue using memory-only state.
+	// AI settings persist in SQLite (encrypted key) and reload on restart;
+	// TWIN_AI_API_KEY env overrides for ephemeral-disk hosts like Render free.
+	s.ai.restorePersistedConfig(db)
+	// Only the private production instance may also restore local encrypted settings.
 	if !s.studioDemo && !isRender() {
 		privateConfig := newStudioLocalConfigStore(*dbPath)
 		s.ai.restoreLocalConfig(privateConfig)

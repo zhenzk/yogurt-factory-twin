@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,6 +54,8 @@ type localAIConfigRecord struct {
 }
 
 type studioAI struct {
+	db               *sql.DB
+	envConfigured    bool
 	sessionScoped    bool
 	localConfig      *studioLocalConfigStore
 	persistenceError string
@@ -111,6 +114,13 @@ func (a *studioAI) restoreLocalConfig(store *studioLocalConfigStore) {
 // account action grant. Commit successful storage before changing live state;
 // never report an in-memory-only save as a durable one.
 func (a *studioAI) persistConfigLocked(cfg aiConfig, clearKey bool) error {
+	if a.db != nil {
+		if err := aiSettingsSaveDB(a.db, cfg); err != nil {
+			a.persistenceError = "无法把 AI 设置保存到数据库。"
+			return errors.New("AI 设置未保存到数据库")
+		}
+		a.persistenceError = ""
+	}
 	if a.localConfig == nil {
 		return nil
 	}
@@ -216,8 +226,14 @@ func (a *studioAI) configViewLocked() map[string]any {
 		paths.script = ""
 	}
 	storage, persistence := "memory", "session"
+	if a.db != nil {
+		storage, persistence = "sqlite-encrypted", "database"
+	}
 	if a.localConfig != nil {
 		storage, persistence = "local-encrypted", "local-encrypted"
+	}
+	if a.envConfigured {
+		storage, persistence = "environment", "environment"
 	}
 	return map[string]any{"persistence": persistence, "persistenceError": a.persistenceError, "sessionScoped": a.sessionScoped, "layoutOnly": a.sessionScoped, "enabled": true, "adminOnly": true, "baseURL": a.cfg.BaseURL, "model": a.cfg.Model, "keyConfigured": a.cfg.APIKey != "", "providerTested": a.tested, "workerAvailable": paths.worker != "", "blenderAvailable": paths.blender != "", "scriptAvailable": paths.script != "", "protocol": "2025-06-18", "transport": "stdio", "credentialStorage": storage, "planTTLMinutes": int(aiPlanTTL / time.Minute), "jobTTLMinutes": int(aiJobTTL / time.Minute), "maxJobs": aiMaxJobs, "maxGLBBytes": studioai.MaxGLBBytes, "maxComponents": studioai.MaxParts}
 }
