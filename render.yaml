@@ -1,19 +1,12 @@
 # Public shared teaching instance only; free filesystem is disposable.
-# Demo credentials are read solely from .env.demo.example in explicit demo mode.
-# Never place actual factory data or credentials in that public template.
-# Binary assets are stored as .b64 and decoded at build time.
+# Docker runtime so the server image carries Blender headless modelling.
 services:
   - type: web
     name: yogurt-factory-twin
-    runtime: go
+    runtime: docker
     plan: free
-    buildCommand: "cat tools/dwg2dxf.gz.b64.* | base64 -d | gunzip > dwg2dxf && chmod +x dwg2dxf; for f in assets/glb/*.glb.b64 assets/thumbnails/*.png.b64 assets/textures/*.jpg.b64; do base64 -d \"$f\" > \"${f%.b64}\"; done && GOTOOLCHAIN=auto go build -trimpath -ldflags='-s -w' -o twin ./cmd/twin"
-    startCommand: "./twin --host 0.0.0.0"
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     envVars:
-      - key: GO_VERSION
-        value: "1.24.4"
-      - key: TWIN_DWG2DXF
-        value: "./dwg2dxf"
       - key: TWIN_STUDIO_MODE
         value: "demo"

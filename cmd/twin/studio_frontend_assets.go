@@ -9,11 +9,11 @@ func init() {
 	studioStaticFiles["/ui/chunk-DbeaTCbM.js"] = true
 	studioStaticFiles["/ui/chunk-DMpaDbpy.js"] = true
 	studioStaticFiles["/ui/chunk-DxTGGu_p.js"] = true
-	studioStaticFiles["/ui/chunk-pfr1mCXw.js"] = true
+	studioStaticFiles["/ui/chunk-ROyjXg4D.js"] = true
 	studioStaticFiles["/ui/chunk-w3DRFj3T.js"] = true
 	studioStaticFiles["/ui/dashboard-view-DwFELgey.css"] = true
 	studioStaticFiles["/ui/entry-editor-Drj7wXT5.css"] = true
-	studioStaticFiles["/ui/platform-C5b4FAh9.js"] = true
+	studioStaticFiles["/ui/platform-DwcBj7WA.js"] = true
 	studioStaticFiles["/ui/platform-vsoD3S3s.css"] = true
 	studioStaticFiles["/ui/shared-ItYkLEBl.css"] = true
 	studioStaticFiles["/ui/spatial-scene-JFC03oJ0.css"] = true

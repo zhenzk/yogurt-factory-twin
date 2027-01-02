@@ -14,8 +14,8 @@ services:
       # AI建模可选；模型服务凭据仅在管理员界面内存配置
       TWIN_AI_ALLOW_LOOPBACK: "${TWIN_AI_ALLOW_LOOPBACK:-0}"
       TWIN_AI_ALLOWED_ORIGINS: "${TWIN_AI_ALLOWED_ORIGINS:-}"
-      TWIN_BLENDER_EXECUTABLE: "${TWIN_BLENDER_EXECUTABLE:-}"
-      TWIN_BLENDER_MCP_EXECUTABLE: "${TWIN_BLENDER_MCP_EXECUTABLE:-}"
+      TWIN_BLENDER_EXECUTABLE: "${TWIN_BLENDER_EXECUTABLE:-/opt/blender/blender}"
+      TWIN_BLENDER_MCP_EXECUTABLE: "${TWIN_BLENDER_MCP_EXECUTABLE:-/app/studio-blender-mcp}"
       # 配置写口令（强烈建议内网也设）：.env 里写 TWIN_ADMIN_TOKEN=自设口令
       TWIN_ADMIN_TOKEN: "${TWIN_ADMIN_TOKEN:?Set a strong admin token in .env}"
       # 可选查看口令：设了之后配置类 GET 需带口令，大屏前端不带口令会读不到点位；

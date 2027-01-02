@@ -131,6 +131,18 @@ export default function Editor(){
   if(pendingExists)throw Error('先点「应用」保存当前属性，再跟我说。');
   let f=factory;
   if(dirty){await save(true);f=latest.current.factory}
+  if(/建模|生成模型|做个模型|blender/i.test(text)){
+    const prompt=text.replace(/^(用)?(blender)?(帮我)?(建模|生成模型|做个模型)[:：]?/i,'').trim()||text;
+    const plan=await json('/api/studio/ai/plan','POST',{prompt:'以米为单位生成工业设备示意模型：'+prompt+'。部件名称唯一有语义，不锈钢低饱和配色，只用box/cylinder/cone/sphere，底部不低于Z=0，1-32个部件。',previousPlanID:''},{timeout:90000});
+    let job=await json('/api/studio/ai/jobs','POST',{planID:plan.planID},{timeout:30000});
+    for(let i=0;i<60&&job.state==='running';i++){await new Promise(r=>setTimeout(r,3000));job=await request('/api/studio/ai/jobs/'+encodeURIComponent(job.id))}
+    if(job.state!=='ready')throw Error(job.message||'服务器 Blender 建模失败');
+    const name=(plan.plan?.name||'AI模型').slice(0,60);
+    const done=await json('/api/studio/ai/jobs/'+encodeURIComponent(job.id)+'/import','POST',{name:name+'.glb'},{timeout:30000});
+    const b=plan.bounds||[2,2,2];
+    await json('/api/studio/templates','POST',{Area:false,Name:name,Category:'自定义设备',ModelName:'AI生成 GLB',Description:'服务器 Blender 生成，尺寸非实测。',WidthMeters:Math.max(.5,b[0]||2),DepthMeters:Math.max(.5,b[1]||2),Tile:{Kind:'equipment',Color:'#879bab',Model:done.asset?.ID||'',ModelScale:1,Devices:[],Points:[]}}).catch(()=>{});
+    return '服务器 Blender 已生成「'+name+'」并入库，左侧设备库里能拖出来放。';
+  }
   const local=()=>{const r=applyLocalAI({factory:f,workshopId:wid,selectedId,templates,text});
     if(r.changed){editNext(r.factory);setFitTick(n=>n+1)}return r};
   if(/点位|绑定|监测|采集/.test(text)||!wid&&!(f.Workshops||[]).length||wid&&!(workshop?.Devices||[]).length&&/生成|摆|布置/.test(text)){
