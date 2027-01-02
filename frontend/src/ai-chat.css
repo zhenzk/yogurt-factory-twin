@@ -15,3 +15,6 @@
 .studio-create-split{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
 .studio-create-split .ai-chat{border:1px solid #dce3eb;border-radius:12px;max-height:none}
 @media(max-width:900px){.studio-create-split{grid-template-columns:1fr}}
+
+.re-workspace.no-inspector{grid-template-columns:220px minmax(0,1fr)}
+.re-workspace.ai-open.no-inspector{grid-template-columns:220px minmax(0,1fr) 340px}
