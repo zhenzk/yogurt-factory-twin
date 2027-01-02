@@ -31,6 +31,10 @@ var studioBuiltins = []string{"agv", "aircompressor", "boiler", "car", "chiller"
 
 type StudioConnection struct {
 	From, To, Kind string
+	// Medium is the transported medium (material/steam/chilled-water/
+	// compressed-air/cip/logistics, see docs/DESIGN_STANDARD.md). Empty
+	// keeps historical connections valid; Kind stays the legacy grouping.
+	Medium string `json:",omitempty"`
 }
 
 // StudioDataTag is a computed label shown above a workshop/building on the
@@ -173,6 +177,11 @@ func validateStudioConnections(links []StudioConnection, tiles []StudioTile) err
 		case "pipe", "conveyor", "agv", "utility":
 		default:
 			return errors.New("工艺示意连线类型无效")
+		}
+		switch link.Medium {
+		case "", "material", "steam", "chilled-water", "compressed-air", "cip", "logistics":
+		default:
+			return errors.New("工艺示意连线介质无效")
 		}
 		seen[link] = true
 	}

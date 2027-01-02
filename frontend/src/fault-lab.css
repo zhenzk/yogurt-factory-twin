@@ -1,0 +1,22 @@
+/* Fault-diagnosis training cabin. Colours follow docs/DESIGN_STANDARD.md:
+   alarm red reserved for abnormal, neutral greys otherwise. */
+.fl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.fl-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.fl-check {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  padding: 10px 12px; border: 1px solid #d9e2ec; border-radius: 8px;
+  background: #f7fafc; cursor: pointer; font: inherit; color: inherit;
+}
+.fl-check:hover { border-color: #146a86; }
+.fl-check.seen { background: #fff; cursor: default; }
+.fl-check.seen.state-alarm { border-color: #d9363e; background: #fdf2f2; }
+.fl-check.seen.state-warn { border-color: #e8a13c; background: #fdf8ef; }
+.fl-check.seen.state-normal { border-color: #b9cdd6; }
+.fl-check-label { font-size: 13px; color: #33475b; }
+.fl-check-value strong { font-size: 18px; margin-right: 8px; }
+.fl-check.seen.state-alarm .fl-check-value strong { color: #d9363e; }
+.fl-check-value small { color: #677b90; font-size: 12px; }
+.fl-check-hidden { color: #146a86; font-size: 13px; }
+.fl-options { display: flex; flex-direction: column; gap: 8px; }
+.fl-options .fl-right { color: #1e7d46; font-weight: 600; }
+.fl-options .fl-wrong { color: #d9363e; }
